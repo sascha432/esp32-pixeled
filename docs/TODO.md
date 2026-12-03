@@ -6,6 +6,31 @@ outputs with their DMA ring; phase 6 has the microphone, WARLS and WLED audio sy
 4 has 13 animations, the crossfade, palettes and presets; phase 7 the buttons and the encoder;
 phase 8 the live preview and the overlay ([leds.md](leds.md) section 11).
 
+State 2026-12-03: four open points built and tried on a board. A preset of a script keeps its
+sliders (presets.bin version 2, version 1 read; the backup's `p0` to `p7`); the shown script's
+sliders are Home Assistant numbers `slider1` to `slider8`; Control's controls and the Overlay card
+follow the live socket; `files.zip` one at a time (503 for a second). Built: the four boards' main
+firmware, the WLED controller rev 1.1, the recovery apps of the ESP32 and the S3, the ESP32 without
+the scripts (no warnings); host tests 127 of 127. The test matrix (COM7) was not connected: the
+board was the first test board, the WLED controller rev 1.1 on COM4 (it ran kfc_fw; erased and
+flashed with recovery, main and web image, login `admin`, layout 8 x 4 on lane 1). There, with no
+other client connected (console `sockets`): `tools/test_web.py` 73 of 73 (the first `files.zip`
+held open: the second gets 503, the API answers in 0.11 s); a preset of the Glow example Octopus
+saved with its sliders, shown, not shown once a slider moves, kept over a restart (10 + 4 checks);
+the backup's presets part with `p0` to `p2`, a slider on a built-in animation and one out of range
+refused, an import with other sliders and one without them (15); a presets.bin of version 1 put on
+the file system ("2 presets (version 1, no sliders)" at boot), its presets shown, saved again as
+version 2 (11); Home Assistant over the user's broker under the discovery prefix `pxtest`
+(removed afterwards, MQTT off again): the three numbers with the labels, range and step, slider4 to
+slider8 removed, the states the params' values, set over MQTT, a bad value ignored, removed for a
+built-in animation and back, kept with the LEDs off, announced again after a reconnect (14);
+Control in headless Edge against the board with another client changing the light (12): the
+switch, sliders, animation, color, a script's slider, an animation left out of the lists, the
+overlay and a preset follow, the user's brightness stays 3 s before the device's. Before that,
+Control against a stand-in of the API (15 of 15, the old page fails the follow checks). 125 KB of
+internal RAM free afterwards. Open: the same on the test matrix (768 LEDs, its presets of version
+1) and Home Assistant itself showing the numbers (only the MQTT side was checked).
+
 State 2026-11-06, scripts only in RAM while they run: the render task loads the program of the
 script shown (and of the one fading out) from the file system and gives it back when it goes and
 while the LEDs are dark; the lists read `/fs/scripts/index.bin`, the styles and sliders have an NVS
@@ -228,6 +253,13 @@ bytes). Not tried: the factory reset path (it erases the test board's settings).
 
 * Flash recovery and main on the S3, the ESP32, the C3 and the C6; first setup over the open
   hotspot; `tools/test_web.py` against each. The C6 booted 2026-11-09 (C6 test board below).
+* Wi-Fi associated but no address (seen 2026-12-03 on the WLED controller on COM4, after a
+  restart over the web API): the station was connected to 'WhatDoesTheFoxSay?' 4 s after boot,
+  DHCP never answered, `wifi status` said "connecting" for minutes and nothing retried; `wifi
+  reconnect` went on to the second saved network (wrong password) and back, still without an
+  address; a restart from the console brought it back (33.6 s to connect). The station has no
+  timeout for the address: one (30 s?) that disconnects and tries again would end it. Other
+  boots the same day got their address in 0.2 s.
 * Headless recovery: built 2026-10-21 (architecture.md section 9.1): 5 minutes without Wi-Fi open
   the hotspot (password), the board's hotspot button held at boot opens it without one (button 4
   on the test board). Both tried 2026-10-22 (the button by the user, the 5 minutes with
@@ -262,7 +294,8 @@ bytes). Not tried: the factory reset path (it erases the test board's settings).
   `test_web.py` gives 70 of 71 there (one alone: complete, the API at once). 2026-11-06, with
   twelve scripts on the file system: once a download was cut off, the next run 71 of 71. The cause is not
   measured; likely the two downloads' Wi-Fi and TCP buffers and their 12 KB each on a smaller
-  heap. Possibly one `files.zip` at a time (the second 503).
+  heap. One `files.zip` at a time since 2026-12-03 (a second one gets 503; `test_web.py` holds
+  the first open and checks it): 73 of 73 on the WLED controller on COM4.
   Open (2026-11-06): a backup import is read into a tree of strings (3.1 times the file, measured
   with a 32-bit build) that cannot fail softly; one the free memory cannot hold is refused with
   503 before it is parsed. On the test board (ESP32 without PSRAM) a backup with twelve scripts
@@ -315,7 +348,11 @@ bytes). Not tried: the factory reset path (it erases the test board's settings).
 * The pins of the board are compile-time only (architecture.md section 8.1): a hardware page with
   runtime pins (NVS) for LED lanes, power switch, motion, I2C, LDR, buttons.
 * Test board: the WLED controller PCB on COM4 (variant `esp32_devkit.wled_controller_rev1_1`),
-  one strip of 32 LEDs on lane 1 (GPIO 27). Flashed 2026-10-19: boots, Wi-Fi, console; the RMT
+  one strip of 32 LEDs on lane 1 (GPIO 27). 2026-12-03: it ran kfc_fw; erased and flashed again
+  (layout 8 x 4 on lane 1, 192.168.0.223, hotspot `pixeled-a260`). Its FTDI link corrupts esptool's
+  transfers at 921600 and 460800 baud: flash at 115200 (`ESPBAUD=115200`). Reading kfc_fw's flash
+  failed its checksum at 115200 too in two regions (0x100000 to 0x200000, from 0x2c0000), every
+  try: the flash may have weak areas; PixeLED's writes there verified. Flashed 2026-10-19: boots, Wi-Fi, console; the RMT
   output lights the strip (`leds 32 0 0 40`, GRB). The supply MOSFET (GPIO 21) is on while high,
   not inverted as the old notes said; its indicator LED is lit by the supply (on the MOSFET, no GPIO: `power_led_gpio` -1). Netlist of the PCB
   (2026-10-21): GPIO 4 goes to the IR receiver footprint (not in `Info`), 2, 5, 12, 17, 18, 23 are
@@ -412,7 +449,9 @@ bytes). Not tried: the factory reset path (it erases the test board's settings).
 * The power model and the panel correction per lane (above).
 * The LED settings show up in the web UI only after a reload when changed from the console or
   Home Assistant: since 2026-11-02 the LED pages' status, the sound input and the presets follow
-  on the live socket, the controls (switch, sliders, animation) still show what the page sent.
+  on the live socket; since 2026-12-03 Control's controls and its Overlay card too (headless
+  Edge against a stand-in and against the WLED controller on COM4). Still as loaded: the LED
+  settings page (power, timing, motion) and the Sound page's forms.
 
 ## Phase 5: Home Assistant (built 2026-10-19, works with the user's HA 2026.10)
 
@@ -452,9 +491,11 @@ bytes). Not tried: the factory reset path (it erases the test board's settings).
 
 Animations as scripts ([glow.md](glow.md)), `CONFIG_PX_SCRIPTS`. Open:
 
-* A preset keeps a script's number and style, not its sliders: the sliders stay as the script has
-  them (presets.bin would need another version).
-* The sliders as Home Assistant numbers (the light's effect list has the scripts already).
+* A preset keeps a script's sliders (built 2026-12-03, presets.bin version 2) and the shown
+  script's sliders are Home Assistant numbers `slider1` to `slider8` (built 2026-12-03): tried on
+  the WLED controller on COM4 (the state line at the top); Home Assistant itself not looked at.
+  A preset's sliders follow the params by their order: a script saved with other params gets the
+  old positions from the preset.
 * The editor: no syntax colors, no completion (a textarea with line numbers).
 * The speed at 8192 LEDs on the S3 (measured so far: the test board, 768 LEDs).
 * Playlists of scripts come with the playlists.

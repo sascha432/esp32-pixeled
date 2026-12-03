@@ -487,8 +487,9 @@ rotation, with its palette, its sound switch and the crossfade.
   after the last change like the styles; a slot set free or a script with other params starts
   again at once (`reset_script_style`). In RAM only for the running ones: `script_style(slot)`
   reads the one waiting to be written (`platform::pending_blob`) or NVS. `leds::style_of(effect)`
-  and `set_style` take a script's number, `set_script_slider` its params (0..255), `running_info`
-  the slug and the params of a running one (the web API's answers).
+  and `set_style` take a script's number, `set_script_slider` its params (0..255),
+  `set_script_sliders` all of them at once (a preset), `running_info` the slug and the params of a
+  running one (the web API's answers, Home Assistant).
 * **Memory**: a script's state is in the animation's memory (section 3, `effects::memory_size`):
   its variables, arrays, the trail when it draws, its grids. One that needs more draws dark.
 * **Status**: `Status::script_error`: why the script shown draws nothing (not there or does not
@@ -551,6 +552,7 @@ publishes what changed; the sensors every 30 s. Commands go to the render task.
 | text | `overlay_text/set`, `overlay_text/state` | the overlay text, 63 bytes | yes |
 | number | `attack/set`, `release/set` and `/state` | "Sound attack" and "Sound release", the current animation's, ms, with an audio source | yes |
 | select | `power_on/set`, `power_on/state` | at power on: restore, off, on (config) | yes |
+| number | `slider1/set` to `slider8/set` and `/state` | the shown script's sliders (its `param` lines, `CONFIG_PX_SCRIPTS`): named by their labels, in their range and step, the state the param's value; announced while a script is shown, again for another script or a save, removed for a built-in animation (2026-12-03) | yes |
 
 The light takes Home Assistant's `transition` (seconds): the brightness and on/off of that command
 go from where the light is to the new value in that time (at most 5 minutes) instead of the fade
@@ -623,10 +625,12 @@ settings (section 8.1 there).
 
 * **Preset** (built 2026-10-21, `components/presets`): the light under a name (up to 31 bytes),
   up to 16: the animation, color, speed, brightness and the animation's style (rotation, sound,
-  palette). Stored on LittleFS (`/fs/presets.bin`, written beside it and renamed, so a power cut
-  keeps the old or the new list; `tools/build_fs.py -p` keeps it), at once with every change.
+  palette), a script's with its sliders (2026-12-03). Stored on LittleFS (`/fs/presets.bin`,
+  version 2, written beside it and renamed, so a power cut keeps the old or the new list;
+  `tools/build_fs.py -p` keeps it), at once with every change. A file of version 1 is read: its
+  scripts' presets have no sliders and leave them as the script has them, until saved again.
   Showing one sets all of that and switches the LEDs on. The preset the light matches is found by
-  comparing (so a change of the brightness leaves it). Control's card "Presets",
+  comparing, a script's sliders too (so a change of the brightness leaves it). Control's card "Presets",
   `GET /api/presets` and `POST /api/presets/save|apply|delete`, Home Assistant select "Preset",
   the button action "next preset", console `leds preset [<name>|next|save <name>|delete <name>]`,
   the backup's presets part (section `presets`).

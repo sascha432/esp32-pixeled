@@ -3,7 +3,8 @@
 Glow writes animations without building the firmware: a script is typed on the web UI's Scripts
 page, compiled on the device in a few milliseconds and run by a small machine in the render task.
 A saved script is an animation like the built-in ones: in the list of animations, in Home
-Assistant's effects, in presets and on the buttons. Its sliders (`param`) sit on Control.
+Assistant's effects, in presets and on the buttons. Its sliders (`param`) sit on Control, are
+Home Assistant numbers while it is shown and are kept in a preset.
 
 The code: `components/effects/src/glow` (the compiler and the machine, pure C++, host tested in
 `host/tests/glow_test.cpp`), `components/scripts` (the files, compiling, the programs for the render
@@ -230,7 +231,11 @@ Measured on the WLED controller rev 1.1 (ESP32 at 240 MHz, 24 x 32): see section
 * **Backup**: the section `scripts` in the presets part (the source, style and sliders of each);
   an import compiles every script before anything is applied and replaces them all.
 * **Home Assistant**: the saved scripts are in the light's effect list, announced again when one is
-  saved or deleted.
+  saved or deleted. The shown script's sliders are the numbers `slider1` to `slider8`, named by
+  their labels, in the params' range and step (docs/leds.md section 8); they go when a built-in
+  animation is shown.
+* **Presets**: a preset of a script keeps its sliders (`p0` to `p7` in the backup's `presets`, as
+  many as the script has params); showing it sets them.
 
 **Off**: `# CONFIG_PX_SCRIPTS is not set` in a board's or variant's `sdkconfig.defaults` leaves out
 the compiler, the machine, the scripts component, the web routes and the page: no code, no RAM.

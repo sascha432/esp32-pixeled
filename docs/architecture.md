@@ -146,7 +146,7 @@ Rules:
 | Task | Created by | Owns |
 | --- | --- | --- |
 | **network task** | `network` | the Wi-Fi driver, the saved networks, the hotspot |
-| **web server task** | `esp_http_server` | one request at a time; static buffers of its handlers; the live socket's clients and its tick (section 9.4). A long response (`files.zip`) runs on a task of its own (`px/webserver/async.hpp`, at most 3) |
+| **web server task** | `esp_http_server` | one request at a time; static buffers of its handlers; the live socket's clients and its tick (section 9.4). A long response (`files.zip`, one at a time) runs on a task of its own (`px/webserver/async.hpp`, at most 3) |
 | **render task** | `leds` | the LED state: animation, parameters, brightness, the layout, the frame buffers, the output, the supply ([leds.md](leds.md) section 3); core 1 on the dual-core chips, priority 5 |
 | **mqtt task** | `espressif/mqtt` | the connection; its event handler announces the device and posts commands to the render task; the web server's task replaces the client when the settings change (the handle under a lock) |
 | console task | `devconsole` | the serial command line |
@@ -166,8 +166,8 @@ Rules:
   entity, a backup import, uploads, `files.zip`, the URL download over HTTP and HTTPS, DNS queries
   on the hotspot, the UDP sound inputs. A path that was not measured keeps a larger size: MQTT over
   TLS, the timer task (a restart's shutdown handlers), the URL download (other certificate
-  chains), the web server (a fourth `files.zip` at once runs on it; hassctrl measured 4.9 KB for
-  its import), the console (`leds bench`, `light calibrate`), the sound analysis (the UDP sources).
+  chains), the web server (a fourth long response at once runs on it; hassctrl measured 4.9 KB
+  for its import), the console (`leds bench`, `light calibrate`), the sound analysis (the UDP sources).
   Each size says its peak in a comment.
 
 ---

@@ -1752,6 +1752,14 @@ void set_script_slider(size_t slot, size_t param, uint8_t value)
     change_script_style(slot, [&](ScriptStyle &s) { s.sliders[param] = value; });
 }
 
+void set_script_sliders(size_t slot, const uint8_t (&sliders)[effects::glow::kMaxParams])
+{
+    if (slot > kRunSlot || g_lock == nullptr) {
+        return;
+    }
+    change_script_style(slot, [&](ScriptStyle &s) { std::memcpy(s.sliders, sliders, sizeof(s.sliders)); });
+}
+
 bool running_info(size_t effect, char (&slug)[kScriptSlugSize], effects::glow::Info &info)
 {
     if (g_lock == nullptr || script_slot(effect) < 0) {

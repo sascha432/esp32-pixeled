@@ -329,6 +329,8 @@ ScriptStyle script_style(size_t slot);
 bool running_info(size_t effect, char (&slug)[kScriptSlugSize], effects::glow::Info &info);
 // a slider (param `param`, 0..255) of the script in `slot`
 void set_script_slider(size_t slot, size_t param, uint8_t value);
+// all the sliders of the script in `slot` at once (a preset)
+void set_script_sliders(size_t slot, const uint8_t (&sliders)[effects::glow::kMaxParams]);
 #endif
 
 // Checks the layout (px::layout::build) and, when it is usable, hands it to the task, which

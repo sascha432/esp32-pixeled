@@ -320,42 +320,51 @@ def live_test(device: str, cookie: str, user: str, password: str) -> None:
 def long_response_test(c: Client, device: str) -> None:
     """A long download runs on a task of its own (px/webserver/async.hpp): the API answers meanwhile.
     The answer shares the Wi-Fi with the download, so it is not instant; on the server's task it
-    waited for the whole download. Passes when it came in a fifth of the download's time, at most 3 s."""
-    def download(path: str) -> tuple[int, bytes, float]:
-        started = time.time()
-        conn = http.client.HTTPConnection(device, timeout=120)
-        try:
-            conn.request("GET", path, headers={"Cookie": c.cookie, "Accept-Encoding": "identity"})
-            response = conn.getresponse()
-            data = response.read()
-            status = response.status
-        except (http.client.HTTPException, OSError):
-            # cut off by the device (no memory for both): a check that fails, not the end of the run
-            status, data = 0, b""
-        conn.close()
-        return status, data, time.time() - started
-
+    waited for the whole download. One files.zip at a time: a second one asked for while the first
+    is sent gets 503. The first is held open for that (its headers read, its body not yet: the
+    device's task waits in the send, the archive is larger than the sockets' buffers), at most 2 s,
+    well within the server's send timeout."""
     def answer_time() -> float:
         started = time.time()
         Client(device).request("GET", "/api/session", timeout=30)
         return time.time() - started
 
-    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
-        zips = [pool.submit(download, "/api/fs/files.zip") for _ in range(2)]
-        time.sleep(0.5)
-        waited = answer_time()
-        results = [z.result() for z in zips]
-    valid = 0
-    for status, data, _ in results:
+    def download() -> tuple[int, bytes]:
+        conn = http.client.HTTPConnection(device, timeout=120)
+        try:
+            conn.request("GET", "/api/fs/files.zip", headers={"Cookie": c.cookie, "Accept-Encoding": "identity"})
+            response = conn.getresponse()
+            return response.status, response.read()
+        except (http.client.HTTPException, OSError):
+            # cut off by the device: a check that fails, not the end of the run
+            return 0, b""
+        finally:
+            conn.close()
+
+    def valid_zip(status: int, data: bytes) -> bool:
         try:
             with zipfile.ZipFile(io.BytesIO(data)) as z:
-                valid += status == 200 and z.testzip() is None
+                return status == 200 and z.testzip() is None
         except zipfile.BadZipFile:
-            pass
-    took = min(r[2] for r in results)
-    check(waited < min(3.0, took / 5) or took < 1.0, "the API answers while two files.zip are sent",
-          f"{waited:.2f} s, the archives took {took:.1f} s")
-    check(valid == 2, "two files.zip at once are both valid archives", f"{valid} of 2")
+            return False
+
+    first = http.client.HTTPConnection(device, timeout=120)
+    status, data, waited, second = 0, b"", 99.0, 0
+    try:
+        first.request("GET", "/api/fs/files.zip", headers={"Cookie": c.cookie, "Accept-Encoding": "identity"})
+        response = first.getresponse()
+        waited = answer_time()
+        second, _ = download()
+        status, data = response.status, response.read()
+    except (http.client.HTTPException, OSError):
+        pass
+    finally:
+        first.close()
+    check(waited < 1.5, "the API answers while files.zip is sent", f"{waited:.2f} s")
+    check(second == 503, "a second files.zip while the first is sent gets 503", str(second))
+    check(valid_zip(status, data), "the first files.zip is a valid archive", f"{len(data)} bytes")
+    after, archive = download()
+    check(valid_zip(after, archive), "files.zip after it is a valid archive again", str(after))
 
 
 def main() -> None:

@@ -20,7 +20,7 @@ Built:
   hotspot button is held at boot.
 * Web UI: status, Wi-Fi, hotspot, MQTT, time, log, system (firmware version and build time,
   update, backup, restart, files), login; the pages update live over one WebSocket per tab, a
-  download does not hold the other pages.
+  download does not hold the other pages (the files' `.zip` one at a time).
 * Clock over SNTP: time zone (an IANA name or a custom POSIX TZ rule) and two servers on the web
   UI's Time page (pool.ntp.org and time.cloudflare.com as built), in the backup.
 * Firmware and file system updates by upload or URL, rollback, a recovery app in the factory
@@ -46,8 +46,8 @@ Built:
   switch, strength, attack and release.
 * Palettes for the animations with colors of their own (rainbow, party, ocean, forest, lava,
   heat, cloud, sunset, pastel, shades of the color), kept per animation.
-* Presets: up to 16 named lights (animation, color, speed, brightness, style) on LittleFS, in the
-  backup's presets part.
+* Presets: up to 16 named lights (animation, color, speed, brightness, style, a script's
+  sliders) on LittleFS, in the backup's presets part.
 * Text and clock overlay over every animation (5 x 7 font with umlauts, scrolling).
 * Scripts: animations in Glow ([docs/glow.md](docs/glow.md)), written on the web UI's Scripts page,
   compiled on the device, run 32 pixels at once; up to 16 kept on LittleFS, only the one shown in
@@ -57,14 +57,15 @@ Built:
 * Animations left out of the lists (LED settings): not in Control's list, Home Assistant's effects
   or the buttons' steps.
 * At power on: as before, off or on.
-* Web, the LED pages: Control (live preview, the light, its state, presets, overlay), Sound (the
-  bands live, UDP inputs, microphone), LED settings (power and timing, motion), Layout, Buttons.
+* Web, the LED pages: Control (live preview, the light, its state, presets, overlay; its controls
+  follow changes made elsewhere), Sound (the bands live, UDP inputs, microphone), LED settings
+  (power and timing, motion), Layout, Buttons.
 * Web menu: an icon rail from 800 px, a tab bar with More on a phone; a page the board lacks is
   hidden.
 * MQTT with Home Assistant discovery: light with the animations as effects and HA's transition,
-  speed, rotation, palette, preset, reacts to sound, sound strength, attack and release, overlay
-  and its text, transition and crossfade times, dithering, power on, power, motion, motion auto
-  off, restart.
+  speed, rotation, palette, preset, reacts to sound, sound strength, attack and release, the
+  shown script's sliders, overlay and its text, transition and crossfade times, dithering, power
+  on, power, motion, motion auto off, restart.
 * Buttons (up to 4) and a rotary encoder: click, double click and hold each with an action (on /
   off, animation, preset, brightness, restart, hotspot); the encoder dims with acceleration.
 * Motion auto off: LEDs off N minutes after the sensor clears, back on with the next motion (also

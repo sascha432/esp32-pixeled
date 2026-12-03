@@ -2,6 +2,7 @@
 
 #include "px/hass/hass.hpp"
 
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -24,6 +25,7 @@
 #include "px/platform/settings.hpp"
 #include "px/presets/presets.hpp"
 #if CONFIG_PX_SCRIPTS
+#include "px/memory/large.hpp"
 #include "px/scripts/scripts.hpp"
 #endif
 
@@ -84,8 +86,28 @@ struct Sent {
     uint32_t lists = 0;
     uint32_t lists_seen = 0;
     int64_t lists_seen_us = 0;
+#if CONFIG_PX_SCRIPTS
+    // The shown script's sliders as numbers slider1 to slider8 (its params, named by their labels):
+    // announced again when another animation is shown or a script is saved, the ones past its params
+    // removed. `ranges` are the announced params' (min, max, step), for the states.
+    bool params_valid = false;
+    uint8_t params_effect = 0;
+    uint32_t params_revision = 0;
+    uint8_t param_count = 0;
+    struct Range {
+        int32_t min;
+        int32_t max;
+        int32_t step;
+    } ranges[effects::glow::kMaxParams] = {};
+    // since when the shown script's program is awaited (it loads when it comes on), 0: not
+    int64_t params_waiting_us = 0;
+    bool sliders_valid = false;
+    uint8_t sliders[effects::glow::kMaxParams] = {};
+#endif
 };
 Sent g_sent;
+// the configs the timer announces (the presets, the sliders); the timer's task only, PSRAM on the S3
+EXT_RAM_BSS_ATTR char g_timer_buffer[1536];
 bool g_motion = false;
 bool g_motion_known = false;
 
@@ -535,6 +557,145 @@ void publish_sensors()
     publish(state, json.c_str(), false);
 }
 
+#if CONFIG_PX_SCRIPTS
+namespace glow = effects::glow;
+
+double real(int32_t fix)
+{
+    return static_cast<double>(fix) / 65536.0;
+}
+
+// The params of script animation `effect` into `info`: from RAM while it runs, else from its file
+// (a flash read: the LEDs dark, or `file` when waiting for its program is over). false when it is
+// to be tried again; true with no params for one that is not there.
+bool script_params(const leds::Status &s, size_t effect, bool file, glow::Info &info)
+{
+    char slug[leds::kScriptSlugSize];
+    if (leds::running_info(effect, slug, info)) {
+        return true;
+    }
+    if (s.supply_on && !file) {
+        return false;
+    }
+    const int slot = leds::script_slot(effect);
+    if (slot < 0 || !scripts::params(static_cast<size_t>(slot), info)) {
+        info.param_count = 0;
+    }
+    return true;
+}
+
+// the numbers of the shown script's sliders (`params`, `count` of them); the ones from `count` up
+// to `before` removed
+void announce_sliders(const glow::Param *params, size_t count, size_t before)
+{
+    char command[kTopicSize * 2], state[kTopicSize * 2], object[12], suffix[24];
+    for (size_t k = 0; k < count; k++) {
+        const glow::Param &p = params[k];
+        std::snprintf(object, sizeof(object), "slider%u", static_cast<unsigned>(k + 1));
+        std::snprintf(suffix, sizeof(suffix), "%s/set", object);
+        topic(command, suffix);
+        std::snprintf(suffix, sizeof(suffix), "%s/state", object);
+        topic(state, suffix);
+        // a param without a step moves in the slider's 255 steps
+        const int32_t step = p.step > 0 ? p.step : static_cast<int32_t>((static_cast<int64_t>(p.max) - p.min) / 255);
+        formats::JsonWriter json(g_timer_buffer, sizeof(g_timer_buffer));
+        begin_config(json, object, p.label[0] != 0 ? p.label : p.name);
+        json.string("command_topic", command)
+            .string("state_topic", state)
+            .decimal("min", real(p.min))
+            .decimal("max", real(p.max))
+            .decimal("step", real(step > 0 ? step : 1))
+            .string("mode", "slider")
+            .string("icon", "mdi:tune-vertical")
+            .end_object();
+        announce("number", object, json);
+    }
+    for (size_t k = count; k < before; k++) {
+        std::snprintf(object, sizeof(object), "slider%u", static_cast<unsigned>(k + 1));
+        forget("number", object);
+    }
+}
+
+// The timer: the numbers of the sliders when the shown animation or the scripts changed, then the
+// sliders' values (as the params' values) when they moved
+void check_sliders(const leds::Status &s)
+{
+    const uint8_t effect = s.state.effect;
+    const uint32_t revision = scripts::revision();
+    if (!g_sent.params_valid || g_sent.params_effect != effect || g_sent.params_revision != revision) {
+        const int64_t now = esp_timer_get_time();
+        g_sent.params_waiting_us = g_sent.params_waiting_us != 0 ? g_sent.params_waiting_us : now;
+        size_t count = 0;
+        if (leds::script_slot(effect) >= 0) {
+            auto *info = static_cast<glow::Info *>(memory::allocate_large(sizeof(glow::Info)));
+            // a program that does not come within 2 s: its file
+            const bool known = info != nullptr &&
+                               script_params(s, effect, now - g_sent.params_waiting_us >= 2000000, *info);
+            if (!known) {
+                memory::release_large(info);
+                return; // the next check
+            }
+            count = info->param_count;
+            announce_sliders(info->params, count, g_sent.params_valid ? g_sent.param_count : glow::kMaxParams);
+            for (size_t k = 0; k < count; k++) {
+                g_sent.ranges[k] = {info->params[k].min, info->params[k].max, info->params[k].step};
+            }
+            memory::release_large(info);
+        } else {
+            announce_sliders(nullptr, 0, g_sent.params_valid ? g_sent.param_count : glow::kMaxParams);
+        }
+        g_sent.param_count = static_cast<uint8_t>(count);
+        g_sent.params_effect = effect;
+        g_sent.params_revision = revision;
+        g_sent.params_valid = true;
+        g_sent.params_waiting_us = 0;
+        g_sent.sliders_valid = false;
+    }
+    const int slot = leds::script_slot(effect);
+    if (g_sent.param_count == 0 || slot < 0) {
+        return;
+    }
+    const leds::ScriptStyle style = leds::script_style(static_cast<size_t>(slot));
+    for (size_t k = 0; k < g_sent.param_count; k++) {
+        if (g_sent.sliders_valid && g_sent.sliders[k] == style.sliders[k]) {
+            continue;
+        }
+        char name[kTopicSize * 2], suffix[24], value[24];
+        std::snprintf(suffix, sizeof(suffix), "slider%u/state", static_cast<unsigned>(k + 1));
+        topic(name, suffix);
+        glow::Param range{};
+        range.min = g_sent.ranges[k].min;
+        range.max = g_sent.ranges[k].max;
+        range.step = g_sent.ranges[k].step;
+        std::snprintf(value, sizeof(value), "%.6g", real(glow::param_value(range, style.sliders[k])));
+        publish(name, value, true);
+    }
+    std::memcpy(g_sent.sliders, style.sliders, sizeof(g_sent.sliders));
+    g_sent.sliders_valid = true;
+}
+
+// slider<n>/set: the value of the shown script's param n - 1, to its slider
+void slider_command(size_t param, const char *data, size_t length)
+{
+    const leds::Status s = leds::status();
+    const int slot = leds::script_slot(s.state.effect);
+    char text[24];
+    std::snprintf(text, sizeof(text), "%.*s", static_cast<int>(length), data);
+    char *end = nullptr;
+    const double value = std::strtod(text, &end);
+    if (slot < 0 || end == text || !std::isfinite(value)) {
+        return;
+    }
+    auto *info = static_cast<glow::Info *>(memory::allocate_large(sizeof(glow::Info)));
+    if (info != nullptr && script_params(s, s.state.effect, true, *info) && param < info->param_count) {
+        const double fix = std::fmax(std::fmin(value * 65536.0, 2147483647.0), -2147483648.0);
+        leds::set_script_slider(static_cast<size_t>(slot), param,
+                                glow::param_slider(info->params[param], static_cast<int32_t>(std::lround(fix))));
+    }
+    memory::release_large(info);
+}
+#endif
+
 bool same(const leds::State &a, const leds::State &b)
 {
     return a.on == b.on && a.brightness == b.brightness && a.effect == b.effect && a.color.r == b.color.r &&
@@ -635,8 +796,7 @@ void on_timer(void *)
     // the presets: their names again when the list changed, and the one the light matches
     const uint32_t revision = presets::revision();
     if (g_sent.presets_valid && g_sent.presets_revision != revision) {
-        static EXT_RAM_BSS_ATTR char buffer[1536]; // the timer's task only; PSRAM on the S3
-        announce_presets(buffer, sizeof(buffer));
+        announce_presets(g_timer_buffer, sizeof(g_timer_buffer));
     }
     // a script saved, deleted or renamed, an animation left out or back in: the effect list again
     uint32_t lists = leds::hidden_revision();
@@ -666,6 +826,9 @@ void on_timer(void *)
         g_sent.preset = preset;
         g_sent.presets_valid = true;
     }
+#if CONFIG_PX_SCRIPTS
+    check_sliders(s);
+#endif
     const int64_t now = esp_timer_get_time();
     if (now - g_sent.sensors_at >= kSensorUs) {
         publish_sensors();
@@ -918,7 +1081,19 @@ void handle_data(const esp_mqtt_event_t &event)
     if (std::strcmp(name, expected) == 0) {
         ESP_LOGI(kTag, "restart from Home Assistant");
         px::platform::restart();
+        return;
     }
+#if CONFIG_PX_SCRIPTS
+    for (size_t k = 0; k < effects::glow::kMaxParams; k++) {
+        char suffix[24];
+        std::snprintf(suffix, sizeof(suffix), "slider%u/set", static_cast<unsigned>(k + 1));
+        topic(expected, suffix);
+        if (std::strcmp(name, expected) == 0) {
+            slider_command(k, event.data, static_cast<size_t>(event.data_len));
+            return;
+        }
+    }
+#endif
 }
 
 void on_event(void *, esp_event_base_t, int32_t id, void *data)
@@ -943,6 +1118,14 @@ void on_event(void *, esp_event_base_t, int32_t id, void *data)
             topic(name, suffix);
             esp_mqtt_client_subscribe(event.client, name, 1);
         }
+#if CONFIG_PX_SCRIPTS
+        for (size_t k = 0; k < effects::glow::kMaxParams; k++) {
+            char suffix[24];
+            std::snprintf(suffix, sizeof(suffix), "slider%u/set", static_cast<unsigned>(k + 1));
+            topic(name, suffix);
+            esp_mqtt_client_subscribe(event.client, name, 1);
+        }
+#endif
         break;
     }
     case MQTT_EVENT_DISCONNECTED:

@@ -87,40 +87,76 @@ window.pxLeds = (() => {
       $("#leds-color-row").hidden = !effect.color && !(effect.palette && s.palette === "color");
     };
     showColor();
+    // When this page last sent each key (or a slider moved): a control the user touched in the last
+    // 3 s is not set from an answer or a push, which may have left before the change (a slider
+    // being dragged would jump back). `put` sets it otherwise, and notes that one was left: follow
+    // (below) comes back to it when its time is over.
+    const sentAt = {};
+    let left = false;
+    const put = (key, set) => {
+      if (Date.now() - (sentAt[key] || 0) < 3000) left = true;
+      else set();
+    };
+    const setSlider = (key) => put(key, () => {
+      $(`#leds-${key}`).value = String(s[key]);
+      $(`#leds-${key}-value`).textContent = s[key];
+    });
     // the current animation's rotation and sound switch; the switch only for one that can react,
     // with an audio source
     let showStyle = () => {
-      $("#leds-rotation").value = String(s.rotation);
-      $("#leds-palette").value = s.palette;
+      put("rotation", () => ($("#leds-rotation").value = String(s.rotation)));
+      put("palette", () => ($("#leds-palette").value = s.palette));
       showColor();
-      $("#leds-reactive").checked = s.reactive;
+      put("reactive", () => ($("#leds-reactive").checked = s.reactive));
       const reactive = effectOf(s.effect).reactive;
       const canReact = s.audio.source && reactive === "optional";
       $("#leds-reactive-row").hidden = !canReact;
-      // the strength, attack and release with the switch on (always for one that needs sound); not
-      // moved while a slider is being dragged
+      // the strength, attack and release with the switch on (always for one that needs sound)
       $("#leds-strength-row").hidden = !s.audio.source || !((canReact && s.reactive) || reactive === "required");
-      for (const key of ["strength", "attack", "release"]) {
-        if (document.activeElement !== $(`#leds-${key}`)) {
-          $(`#leds-${key}`).value = String(s[key]);
-          $(`#leds-${key}-value`).textContent = s[key];
-        }
-      }
+      for (const key of ["strength", "attack", "release"]) setSlider(key);
     };
     showStyle();
-    // the presets card follows the light (the preset it matches); drawn further down
-    let presets = { update: async () => {} };
-    const send = (form) => api("/api/leds", form).then((answer) => {
-      s = keep(s, answer);
+    // The light as the device has it now (a push of the live socket, a preset shown): every control
+    // follows, an animation the list does not have (left out of it, a script saved in another tab)
+    // is added to it. Called again 3 s later while a control was left as the user set it.
+    let followTimer = null;
+    const lightCard = $("#leds-control");
+    const follow = () => {
+      if (!lightCard.isConnected) return; // the page was left
+      left = false;
+      put("on", () => ($("#leds-on").checked = s.on));
+      setSlider("brightness");
+      setSlider("speed");
+      put("effect", () => {
+        const select = $("#leds-effect");
+        if (s.effect && ![...select.options].some((o) => o.value === s.effect)) {
+          select.add(new Option(s.shown?.name || s.effect, s.effect));
+        }
+        select.value = s.effect;
+      });
+      put("color", () => ($("#leds-color").value = s.color));
       showStyle();
       $("#leds-status").innerHTML = statusFacts();
-      presets.update();
-    }).catch((e) => toast(e.message, "danger"));
+      clearTimeout(followTimer);
+      followTimer = left ? setTimeout(follow, 3000) : null;
+    };
+    // the presets card follows the light (the preset it matches); drawn further down
+    let presets = { update: async () => {} };
+    const send = (form) => {
+      for (const key of Object.keys(form)) sentAt[key] = Date.now();
+      return api("/api/leds", form).then((answer) => {
+        s = keep(s, answer);
+        showStyle();
+        $("#leds-status").innerHTML = statusFacts();
+        presets.update();
+      }).catch((e) => toast(e.message, "danger"));
+    };
     // a slider sends while it moves, at most every 150 ms, and once more where it stops
     const slider = (id, key) => {
       const input = $(id);
       let timer = null;
       input.oninput = () => {
+        sentAt[key] = Date.now();
         $(`${id}-value`).textContent = input.value;
         if (!timer) timer = setTimeout(() => { timer = null; send({ [key]: input.value }); }, 150);
       };
@@ -133,21 +169,14 @@ window.pxLeds = (() => {
     slider("#leds-release", "release");
     $("#leds-on").onchange = (e) => send({ on: e.target.checked ? "1" : "0" });
     $("#leds-effect").onchange = (e) => { showColor(); send({ effect: e.target.value }); };
-    overlayCard(s, (answer) => { s = keep(s, answer); });
+    const overlay = overlayCard(s, (answer) => { s = keep(s, answer); });
     $("#leds-color").oninput = (e) => send({ color: e.target.value });
     $("#leds-rotation").onchange = (e) => send({ rotation: e.target.value });
     $("#leds-palette").onchange = (e) => send({ palette: e.target.value });
     // a preset sets the whole light: the card's controls follow
     presets = await presetCard((answer) => {
       s = keep(s, answer);
-      $("#leds-on").checked = s.on;
-      for (const key of ["brightness", "speed"]) {
-        $(`#leds-${key}`).value = String(s[key]);
-        $(`#leds-${key}-value`).textContent = s[key];
-      }
-      $("#leds-effect").value = s.effect;
-      $("#leds-color").value = s.color;
-      showStyle();
+      follow();
     });
     $("#leds-reactive").onchange = (e) => send({ reactive: e.target.checked ? "1" : "0" });
 // #if CONFIG_PX_SCRIPTS
@@ -160,6 +189,8 @@ window.pxLeds = (() => {
       const params = (s.shown && s.shown.script && s.shown.params) || [];
       if (box.dataset.effect !== s.effect) {
         box.dataset.effect = s.effect;
+        // the sliders of another script: none of them was touched yet
+        for (let k = 0; k < 8; k++) delete sentAt[`p${k}`];
         box.innerHTML = params.map((p, k) => `
           <label class="form-label" for="leds-p${k}">${esc(p.label)} <span id="leds-p${k}-value" class="text-body-secondary"></span></label>
           <input id="leds-p${k}" type="range" class="form-range mb-3" min="0" max="255">`).join("");
@@ -167,6 +198,7 @@ window.pxLeds = (() => {
           const input = $(`#leds-p${k}`);
           let timer = null;
           input.oninput = () => {
+            sentAt[`p${k}`] = Date.now();
             if (!timer) timer = setTimeout(() => { timer = null; send({ [`p${k}`]: input.value }); }, 150);
           };
           input.onchange = () => send({ [`p${k}`]: input.value });
@@ -174,7 +206,7 @@ window.pxLeds = (() => {
       }
       params.forEach((p, k) => {
         const input = $(`#leds-p${k}`);
-        if (input && document.activeElement !== input) input.value = String(p.slider);
+        if (input) put(`p${k}`, () => (input.value = String(p.slider)));
         $(`#leds-p${k}-value`).textContent = +p.value.toFixed(3);
       });
     };
@@ -186,13 +218,13 @@ window.pxLeds = (() => {
     };
 // #endif
 
-    // The LED status (with the motion's) and the preset the light matches follow on the live socket
-    // (checked every 2 s, sent when they changed). The controls are not drawn over: they show what
-    // this page sent.
+    // The light, its status (with the motion's), the overlay and the preset the light matches follow
+    // on the live socket (checked every 2 s, sent when they changed): a change from Home Assistant,
+    // the console, the buttons or another tab shows here.
     page.live("/api/leds", (state) => {
       s = keep(s, state);
-      const box = $("#leds-status");
-      if (box) box.innerHTML = statusFacts();
+      follow();
+      overlay.follow(s.overlay);
     });
     page.live("/api/presets", (state) => presets.update(state));
   }
@@ -465,7 +497,8 @@ window.pxLeds = (() => {
           <button class="btn btn-primary text-nowrap" type="submit">Save the light</button>
         </form>
         <div class="form-text mt-2">A preset keeps the animation with its color, speed, brightness, rotation, palette and
-          sound settings. Saving under a name that is there replaces it. Home Assistant lists them as "Preset".</div>`);
+          sound settings, a script's with its sliders. Saving under a name that is there replaces it. Home Assistant
+          lists them as "Preset".</div>`);
       $("#leds-presets ul").onclick = (event) => {
         const b = event.target.closest("button");
         if (!b) return;
@@ -573,15 +606,35 @@ window.pxLeds = (() => {
     show();
     $("#overlay-mode").onchange = show;
     $("#overlay-speed").oninput = (e) => ($("#overlay-speed-value").textContent = e.target.value);
-    $("#overlay-form").onsubmit = (e) => {
+    // changed here and not saved yet: the form keeps what the user set
+    let edited = false;
+    const form = $("#overlay-form");
+    form.addEventListener("input", () => (edited = true));
+    form.addEventListener("change", () => (edited = true));
+    form.onsubmit = (e) => {
       e.preventDefault();
       busy(e.submitter || $("#overlay-form button"), async () => {
         update(await api("/api/leds/overlay", {
           mode: $("#overlay-mode").value, text: $("#overlay-text").value, color: $("#overlay-color").value,
           speed: $("#overlay-speed").value, clock_24h: $("#overlay-24h").checked ? "1" : "0",
         }));
+        edited = false;
         toast("saved", "success");
       });
+    };
+    // the overlay as the device has it (the live socket: Home Assistant, the console, another tab),
+    // while nothing here is unsaved
+    return {
+      follow: (o) => {
+        if (edited || !form.isConnected || !o) return;
+        $("#overlay-mode").value = o.mode;
+        $("#overlay-color").value = o.color;
+        $("#overlay-text").value = o.text;
+        $("#overlay-speed").value = String(o.speed);
+        $("#overlay-speed-value").textContent = o.speed;
+        $("#overlay-24h").checked = o.clock_24h;
+        show();
+      },
     };
   }
 

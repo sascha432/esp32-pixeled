@@ -20,7 +20,7 @@ constexpr const char *kPath = "/fs/presets.bin";
 constexpr const char *kTempPath = "/fs/presets.tmp";
 
 // The file: this header, then `count` presets as they are in memory. Another magic or version is
-// not read (no presets).
+// not read (no presets); version 1 is read and takes no sliders.
 struct Header {
     uint32_t magic;
     uint8_t version;
@@ -28,7 +28,17 @@ struct Header {
     uint16_t preset_size;
 };
 constexpr uint32_t kMagic = 0x52505850; // "PXPR" in the file
-constexpr uint8_t kVersion = 1;
+constexpr uint8_t kVersion = 2;
+
+// a preset of version 1 (before 2026-12-03): without the sliders
+struct PresetV1 {
+    char name[kNameSize];
+    uint8_t effect;
+    effects::Rgb color;
+    uint8_t speed;
+    uint8_t brightness;
+    leds::Style style;
+};
 
 SemaphoreHandle_t g_lock = nullptr;
 Preset g_presets[kMaxPresets] = {};
@@ -79,13 +89,58 @@ bool valid(const Preset &p)
            p.style.palette < effects::palette_count() && p.style.rotation < 4;
 }
 
-bool same(const Preset &p, const leds::State &state, const leds::Style &style)
+// The light as a preset would hold it: the state, the style and the shown script's sliders
+struct Light {
+    leds::State state;
+    leds::Style style;
+    uint8_t sliders[kMaxSliders];
+};
+
+Light light_now()
 {
+    const leds::Status s = leds::status();
+    Light out{s.state, s.style, {}};
+#if CONFIG_PX_SCRIPTS
+    const int slot = leds::script_slot(s.state.effect);
+    if (slot >= 0) {
+        static_assert(kMaxSliders == effects::glow::kMaxParams);
+        const leds::ScriptStyle style = leds::script_style(static_cast<size_t>(slot));
+        std::memcpy(out.sliders, style.sliders, sizeof(out.sliders));
+    }
+#endif
+    return out;
+}
+
+bool same(const Preset &p, const Light &light)
+{
+    const leds::State &state = light.state;
+    const leds::Style &style = light.style;
     return p.effect == state.effect && p.color.r == state.color.r && p.color.g == state.color.g &&
            p.color.b == state.color.b && p.speed == state.speed && p.brightness == state.brightness &&
            p.style.rotation == style.rotation && p.style.reactive == style.reactive &&
            p.style.strength == style.strength && p.style.palette == style.palette &&
-           p.style.attack_ms == style.attack_ms && p.style.release_ms == style.release_ms;
+           p.style.attack_ms == style.attack_ms && p.style.release_ms == style.release_ms &&
+           (!p.has_sliders || std::memcmp(p.sliders, light.sliders, kMaxSliders) == 0);
+}
+
+// the presets of a version 1 file after its header; false when it is cut short
+bool read_v1(FILE *file, size_t count)
+{
+    for (size_t i = 0; i < count; i++) {
+        PresetV1 old{};
+        if (std::fread(&old, sizeof(old), 1, file) != 1) {
+            return false;
+        }
+        Preset &p = g_presets[i];
+        p = {};
+        std::memcpy(p.name, old.name, sizeof(p.name));
+        p.effect = old.effect;
+        p.color = old.color;
+        p.speed = old.speed;
+        p.brightness = old.brightness;
+        p.style = old.style;
+    }
+    return true;
 }
 
 } // namespace
@@ -100,16 +155,20 @@ esp_err_t start()
         return ESP_OK; // none saved yet
     }
     Header header{};
-    if (std::fread(&header, sizeof(header), 1, file) == 1 && header.magic == kMagic && header.version == kVersion &&
-        header.preset_size == sizeof(Preset) && header.count <= kMaxPresets &&
-        std::fread(g_presets, sizeof(Preset), header.count, file) == header.count) {
+    const bool head = std::fread(&header, sizeof(header), 1, file) == 1 && header.magic == kMagic &&
+                      header.count <= kMaxPresets;
+    const bool current = head && header.version == kVersion && header.preset_size == sizeof(Preset) &&
+                         std::fread(g_presets, sizeof(Preset), header.count, file) == header.count;
+    const bool before = !current && head && header.version == 1 && header.preset_size == sizeof(PresetV1) &&
+                        read_v1(file, header.count);
+    if (current || before) {
         // one that does not fit this firmware (an animation that is gone) is left out
         for (size_t i = 0; i < header.count; i++) {
             if (valid(g_presets[i])) {
                 g_presets[g_count++] = g_presets[i];
             }
         }
-        ESP_LOGI(kTag, "%u presets", static_cast<unsigned>(g_count));
+        ESP_LOGI(kTag, "%u presets%s", static_cast<unsigned>(g_count), before ? " (version 1, no sliders)" : "");
     } else {
         ESP_LOGW(kTag, "%s is not a presets file of this firmware", kPath);
     }
@@ -166,14 +225,20 @@ bool save_current(const char *name, char *error, size_t error_size)
         std::snprintf(error, error_size, "name: 1 to %u bytes", static_cast<unsigned>(kNameSize - 1));
         return false;
     }
-    const leds::Status s = leds::status();
+    const Light light = light_now();
     Preset p{};
     std::snprintf(p.name, sizeof(p.name), "%s", name);
-    p.effect = s.state.effect;
-    p.color = s.state.color;
-    p.speed = s.state.speed;
-    p.brightness = s.state.brightness;
-    p.style = s.style;
+    p.effect = light.state.effect;
+    p.color = light.state.color;
+    p.speed = light.state.speed;
+    p.brightness = light.state.brightness;
+    p.style = light.style;
+#if CONFIG_PX_SCRIPTS
+    if (leds::script_slot(p.effect) >= 0) {
+        p.has_sliders = true;
+        std::memcpy(p.sliders, light.sliders, sizeof(p.sliders));
+    }
+#endif
     xSemaphoreTake(g_lock, portMAX_DELAY);
     size_t i = 0;
     while (i < g_count && std::strcmp(g_presets[i].name, name) != 0) {
@@ -270,8 +335,14 @@ bool apply(size_t index)
     g_last = index;
     xSemaphoreGive(g_lock);
     ESP_LOGI(kTag, "'%s'", p.name);
-    // the style first: the animation starts with it
+    // the style (and a script's sliders) first: the animation starts with it
     leds::set_style(p.effect, p.style);
+#if CONFIG_PX_SCRIPTS
+    const int slot = leds::script_slot(p.effect);
+    if (slot >= 0 && p.has_sliders) {
+        leds::set_script_sliders(static_cast<size_t>(slot), p.sliders);
+    }
+#endif
     leds::set_effect(p.effect);
     leds::set_color(p.color);
     leds::set_speed(p.speed);
@@ -300,14 +371,14 @@ size_t current()
     if (g_lock == nullptr) {
         return 0;
     }
-    const leds::Status s = leds::status();
+    const Light light = light_now();
     xSemaphoreTake(g_lock, portMAX_DELAY);
     size_t i = 0;
-    while (i < g_count && !same(g_presets[i], s.state, s.style)) {
+    while (i < g_count && !same(g_presets[i], light)) {
         i++;
     }
     // of several that match, the one applied last
-    if (g_last < g_count && i < g_count && same(g_presets[g_last], s.state, s.style)) {
+    if (g_last < g_count && i < g_count && same(g_presets[g_last], light)) {
         i = g_last;
     }
     xSemaphoreGive(g_lock);

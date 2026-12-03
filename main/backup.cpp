@@ -795,6 +795,17 @@ void write_presets(backup::Writer &out)
         out.number("attack_ms", p.style.attack_ms, 3);
         out.number("release_ms", p.style.release_ms, 3);
         out.text("palette", px::effects::palette_info(p.style.palette)->slug, 3);
+#if CONFIG_PX_SCRIPTS
+        // a script's sliders: as many as it has params now
+        px::scripts::Script script{};
+        const int slot = px::leds::script_slot(p.effect);
+        const size_t sliders = p.has_sliders && slot >= 0 && px::scripts::get(static_cast<size_t>(slot), script)
+                                   ? std::min<size_t>(script.param_count, px::presets::kMaxSliders)
+                                   : 0;
+        for (size_t k = 0; k < sliders; k++) {
+            out.number(kSliderKeys[k], p.sliders[k], 3);
+        }
+#endif
     }
 }
 
@@ -836,6 +847,14 @@ void read_presets(const Node &value, bool apply, backup::Report &report)
             }
             if (!known && (index >= px::effects::count() || index >= px::leds::kMaxEffects)) {
                 pf.problem("effect", "not an animation of this firmware");
+            }
+            // a script's sliders: a preset without them leaves the script's as they are
+            static_assert(std::size(kSliderKeys) == presets::kMaxSliders);
+            for (size_t k = 0; k < presets::kMaxSliders; k++) {
+                p.has_sliders = pf.number(kSliderKeys[k], 0, 255, p.sliders[k]) || p.has_sliders;
+            }
+            if (p.has_sliders && !known) {
+                pf.problem("p0", "sliders only for a script");
             }
 #else
             if (index >= px::effects::count() || index >= px::leds::kMaxEffects) {

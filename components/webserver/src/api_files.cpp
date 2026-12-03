@@ -6,13 +6,15 @@
 // The archive is streamed while it is sent: each file goes out with a local header, its data and
 // a data descriptor with the CRC and the size, which are only known at the end of the file; the
 // central directory at the end lists them all. Nothing larger than one read buffer is held in RAM
-// besides the list of entries, which grows with the files (two archives at once fit a board
-// without PSRAM). Files that cannot be opened or read to the end are named in
-// unreadable.txt inside the archive. With a file system that does not mount, the archive holds
-// only that note. It is sent on a task of its own (px/webserver/async.hpp), with its stack in
-// internal RAM: LittleFS reads the flash.
+// besides the list of entries, which grows with the files. Files that cannot be opened or read to
+// the end are named in unreadable.txt inside the archive. With a file system that does not mount,
+// the archive holds only that note. It is sent on a task of its own (px/webserver/async.hpp), with
+// its stack in internal RAM: LittleFS reads the flash. One archive at a time: a second one asked
+// for while it runs gets 503 (two at once ran short of memory on an ESP32 without PSRAM, with the
+// web UI open and MQTT connected, and left files out of both).
 
 #include <algorithm>
+#include <atomic>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -38,6 +40,9 @@ constexpr size_t kMaxNotes = 2048;
 // the task's stack: LittleFS, the directory walk (its paths on the heap) and the send; 2.5 KB used
 // at most (ESP32, 2026-11-03; the margin: docs/architecture.md section 4)
 constexpr uint32_t kZipStack = 3584;
+
+// an archive is being sent; taken by the handler itself, so a task that did not start holds nothing
+std::atomic<bool> g_zip_running{false};
 
 struct Entry {
     char name[kMaxPath]; // relative to /fs, no leading slash
@@ -284,15 +289,35 @@ esp_err_t send_zip(httpd_req_t *req)
     return ESP_OK;
 }
 
+esp_err_t send_busy(httpd_req_t *req)
+{
+    return send_error(req, "503 Service Unavailable", "the files are being downloaded: try again when that is done");
+}
+
+// the archive, or 503 while another one is sent
+esp_err_t send_one_zip(httpd_req_t *req)
+{
+    if (g_zip_running.exchange(true)) {
+        return send_busy(req);
+    }
+    const esp_err_t err = send_zip(req);
+    g_zip_running.store(false);
+    return err;
+}
+
 esp_err_t get_files_zip(httpd_req_t *req)
 {
     if (!require_login(req)) {
         return ESP_OK;
     }
-    if (run_async(req, [](httpd_req_t *copy) { send_zip(copy); }, AsyncStack::Internal, kZipStack)) {
+    // no task for a request that would only get the 503
+    if (g_zip_running.load()) {
+        return send_busy(req);
+    }
+    if (run_async(req, [](httpd_req_t *copy) { send_one_zip(copy); }, AsyncStack::Internal, kZipStack)) {
         return ESP_OK;
     }
-    return send_zip(req);
+    return send_one_zip(req);
 }
 
 esp_err_t post_format(httpd_req_t *req)

@@ -40,6 +40,7 @@ import re
 import shutil
 import subprocess
 import sys
+import urllib.error
 import venv
 import zipfile
 from pathlib import Path
@@ -174,8 +175,14 @@ def keep_device_files(port: str, out_dir: Path, root: Path) -> list[str]:
 
 def keep_files_over_network(device, root: Path) -> list[str]:
     """Copies every file of the device's /api/fs/files.zip outside www/ into root."""
-    with device.opener.open(device.base + "/api/fs/files.zip", timeout=120) as response:
-        archive = zipfile.ZipFile(io.BytesIO(response.read()))
+    try:
+        with device.opener.open(device.base + "/api/fs/files.zip", timeout=120) as response:
+            archive = zipfile.ZipFile(io.BytesIO(response.read()))
+    except urllib.error.HTTPError as e:
+        # one archive at a time: a download in the browser holds it
+        fail(f"the device's files could not be read ({e.code}: {e.read().decode(errors='replace').strip()}), "
+             "nothing uploaded; try again when the other download is done" if e.code == 503
+             else f"the device's files could not be read ({e.code}), nothing uploaded")
     names = [n for n in archive.namelist() if not n.endswith("/")]
     # the archive names what it could not read (or that the file system did not mount) in this note
     if "unreadable.txt" in names:

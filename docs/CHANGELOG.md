@@ -7,6 +7,35 @@ and what is gone under Removed. Updated in the same commit as the change ([CLAUD
 
 ## Unreleased (0.1.0)
 
+### 2026-12-03
+
+Added
+
+* A preset of a script keeps its sliders: "Save the light" takes them, showing the preset sets
+  them, and it counts as shown only while they match. In the backup's presets part as `p0` to
+  `p7` (as many as the script has params); a preset without them leaves the script's sliders as
+  they are. `/fs/presets.bin` is version 2; a file of version 1 is read as it was, its scripts'
+  presets without sliders until saved again. For developers: `leds::set_script_sliders`.
+* Home Assistant: the shown script's sliders as the numbers `slider1` to `slider8`, named by
+  their labels, in the params' range and step, the state the param's value. Announced while a
+  script is shown, again for another script or a save; removed while a built-in animation is
+  shown.
+
+Changed
+
+* Control follows changes made elsewhere (Home Assistant, the console, the buttons, another tab):
+  the switch, the sliders, the animation, the color, the rotation, the palette, the sound settings
+  and a script's sliders move with the live socket's pushes; before, only the state lines did.
+  A control the page sent in the last 3 s stays as the user set it until then. An animation
+  shown that the list does not have (left out of the lists, a script saved in another tab) is
+  added to it. The Overlay card follows while nothing in it is changed and not saved.
+* The files' archive (`GET /api/fs/files.zip`) goes out one at a time: a second one asked for
+  while it is sent gets 503 "the files are being downloaded". Two at once ran short of memory on
+  an ESP32 without PSRAM and left files out of both archives. `tools/test_web.py` holds the first
+  archive open (its body not read yet) and checks that a second one gets 503 and one after it is
+  complete again (two checks more than before); `tools/build_fs.py --device` names the 503
+  instead of stopping with a traceback.
+
 ### 2026-11-09
 
 Added

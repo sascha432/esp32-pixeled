@@ -149,12 +149,17 @@ off, or why nothing is shown), "Sound" (hears sound or silence, with an audio so
 estimated power with "limited" when the limit dims the frames, the LEDs and lanes, and with a
 motion sensor "Motion" (motion with the time it still holds, or clear) and "Auto off" ("off in 3
 min without motion", "switched off by motion, on with the next motion"). Followed live (section
-4.1, checked every 2 s); the controls are not drawn over, they show what the page sent. The card
-"Presets": the saved presets (a swatch of the color, the name, "shown" on the one the light
-matches) with Show and Delete (asks first), and a name with "Save the light" (the light as it is
-now; a name that is there is replaced; up to 16). Showing one sets the light card's controls.
-The card "Overlay": show nothing, text or the clock, the color, the text (63 bytes, scrolling
-when wider than the matrix) with its scroll speed, or 24 hours for the clock; Save. The animation
+4.1, checked every 2 s), the controls too (2026-12-03): a change from Home Assistant, the
+console, the buttons or another tab moves them. A control the page sent in the last 3 s (a slider
+being dragged) stays as the user set it until then, as a push may have left before the change;
+an animation the list does not have (left out of the lists, a script saved in another tab) is
+added to it when it is shown. The card "Presets": the saved presets (a swatch of the color, the
+name, "shown" on the one the light matches) with Show and Delete (asks first), and a name with
+"Save the light" (the light as it is now, a script's sliders too; a name that is there is
+replaced; up to 16). Showing one sets the light card's controls. The card "Overlay": show
+nothing, text or the clock, the color, the text (63 bytes, scrolling when wider than the matrix)
+with its scroll speed, or 24 hours for the clock; Save. It follows the device (Home Assistant's
+overlay and its text) while nothing in it is changed and not saved. The animation
 Scrolling text runs the overlay's text while Show is Text (the overlay then steps back for it),
 else the time and the date ([leds.md](../../leds.md) section 6.3).
 
@@ -415,6 +420,9 @@ sockets (a `static_assert` in `webserver.cpp`; console `sockets` lists them).
 Long responses run on a task of its own (`px/webserver/async.hpp`), so they do not hold the other
 requests: `files.zip`. At most 3 at once; a fourth runs as before, on the server's task. Firmware
 and file system uploads stay on the server's task (a flash write stops the cache anyway).
+`files.zip` goes out one at a time (2026-12-03): a second one asked for while it is sent gets 503
+"the files are being downloaded". Two at once ran short of memory on an ESP32 without PSRAM with
+the web UI open and MQTT connected, and left files out of both archives (2026-11-05).
 
 ## 5. Firmware update
 
