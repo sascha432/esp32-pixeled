@@ -161,6 +161,11 @@ esp_err_t pause(uint32_t seconds)
     return (g_queue != nullptr && xQueueSend(g_queue, &msg, pdMS_TO_TICKS(100)) == pdTRUE) ? ESP_OK : ESP_ERR_TIMEOUT;
 }
 
+esp_err_t drop_addresses(uint8_t count)
+{
+    return command(MsgType::DropAddresses, 0, static_cast<int8_t>(std::min(count, kMaxDropAddresses)));
+}
+
 esp_err_t open_hotspot()
 {
     return command(MsgType::OpenHotspot);

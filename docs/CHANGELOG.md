@@ -20,8 +20,22 @@ Added
   their labels, in the params' range and step, the state the param's value. Announced while a
   script is shown, again for another script or a save; removed while a built-in animation is
   shown.
+* `tools/flash_read.py`: reads a partition (`storage`) or a region of a board's flash over serial,
+  16 KB at a time, each piece checked by the board's MD5 and read again when the link damaged it.
+  Backups get through a noisy link at full speed, where esptool's `read-flash` (all in one
+  transfer, one MD5 at the end) never did.
+* Console `wifi drop-address <n>`: the next n addresses from DHCP are ignored, as if the router
+  did not answer, to try the address timeout (development, not stored).
 
 Changed
+
+* Flashing over serial is faster and tries again: `tools/build_fs.py -p` writes at 921600 baud
+  (before at parttool's 115200) and reads the board's files with `flash_read.py` (before in one
+  transfer at 115200, which failed on a noisy link); the recovery app's flash runs at 921600 as
+  the main firmware's (before idf.py's 460800); `-b` or `ESPBAUD` set another rate in all three.
+  A failed serial step (idf.py's flash, parttool.py, otatool.py) is tried up to 3 times. On the
+  WLED controller on COM4: the main firmware in 14.9 s instead of 92.5 s, the recovery app in
+  10.1 s instead of 59 s, the web image with the presets kept in 38 s.
 
 * Control follows changes made elsewhere (Home Assistant, the console, the buttons, another tab):
   the switch, the sliders, the animation, the color, the rotation, the palette, the sound settings
@@ -35,6 +49,17 @@ Changed
   archive open (its body not read yet) and checks that a second one gets 503 and one after it is
   complete again (two checks more than before); `tools/build_fs.py --device` names the 503
   instead of stopping with a traceback.
+
+Fixed
+
+* Wi-Fi associated without an address no longer stays at "connecting": with no address from the
+  router's DHCP within 30 s the attempt counts as failed ("no address from the router (DHCP)")
+  and the device connects again, to the next saved network in range. Seen on the WLED controller
+  while the DHCP server was off the network for 10 minutes.
+* A reconnect that the router answers with a WPA handshake timeout (reason 15) gets one more try
+  at the same network, as reason 2 does: it said "wrong Wi-Fi password" and moved to the next
+  network although the password was right (1 of 20 reconnects). A wrong password fails the
+  second try too and is shown then.
 
 ### 2026-11-09
 

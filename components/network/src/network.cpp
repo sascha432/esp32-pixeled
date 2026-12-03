@@ -196,6 +196,9 @@ void handle_wifi_event(int32_t event, uint8_t reason)
     case WIFI_EVENT_STA_START:
         start_connect();
         break;
+    case WIFI_EVENT_STA_CONNECTED:
+        on_associated();
+        break;
     case WIFI_EVENT_STA_DISCONNECTED:
         on_disconnected(reason);
         break;
@@ -286,6 +289,13 @@ void handle(const Msg &msg)
     case MsgType::Activity:
         g_wake_posted.store(false);
         break;
+    case MsgType::DropAddresses:
+        t.drop_addresses = static_cast<uint8_t>(msg.value);
+        ESP_LOGW(kTag, "the next %u addresses are ignored (wifi drop-address)", t.drop_addresses);
+        if (t.drop_addresses > 0 && t.status.state == StaState::Connected) {
+            cmd_reconnect();
+        }
+        break;
     case MsgType::WifiEvent:
         handle_wifi_event(msg.event, msg.reason);
         break;
@@ -333,6 +343,9 @@ void handle_timers()
 {
     if (t.status.state == StaState::WaitingToRetry && reached(t.retry_at)) {
         start_connect();
+    }
+    if (t.status.state == StaState::Connecting && t.associated && reached(t.address_deadline)) {
+        on_address_timeout();
     }
     if (t.status.state == StaState::Connected && reached(t.rssi_check_at)) {
         check_signal();
@@ -383,6 +396,9 @@ TickType_t next_wait()
     };
     if (t.status.state == StaState::WaitingToRetry) {
         consider(t.retry_at);
+    }
+    if (t.status.state == StaState::Connecting && t.associated) {
+        consider(t.address_deadline);
     }
     if (t.status.state == StaState::Connected) {
         consider(t.rssi_check_at);

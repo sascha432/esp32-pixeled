@@ -218,7 +218,16 @@ int cmd_wifi(int argc, char **argv)
         }
         return check(net::pause(static_cast<uint32_t>(seconds)));
     }
-    return usage("wifi [status|list|add|connect|remove|up|down|policy|scan|results|reconnect|pause <s>]");
+    // addresses ignored, as if the router's DHCP did not answer (the address timeout)
+    if (std::strcmp(sub, "drop-address") == 0) {
+        const int count = argc == 3 ? std::atoi(argv[2]) : -1;
+        if (count < 0 || count > static_cast<int>(net::kMaxDropAddresses)) {
+            return usage("wifi drop-address <0-10>   (the next addresses are ignored, as if DHCP did not answer)");
+        }
+        return check(net::drop_addresses(static_cast<uint8_t>(count)));
+    }
+    return usage("wifi [status|list|add|connect|remove|up|down|policy|scan|results|reconnect|pause <s>|"
+                 "drop-address <n>]");
 }
 
 int cmd_hotspot(int argc, char **argv)
@@ -1610,8 +1619,8 @@ void init_console()
 void register_commands()
 {
     esp_console_register_help_command();
-    add("wifi", "Wi-Fi: status, saved networks, scan, reconnect, pause", "[status|list|add|connect|remove|up|down|policy|scan|results|reconnect|pause <s>]",
-        cmd_wifi);
+    add("wifi", "Wi-Fi: status, saved networks, scan, reconnect, pause, drop-address",
+        "[status|list|add|connect|remove|up|down|policy|scan|results|reconnect|pause <s>|drop-address <n>]", cmd_wifi);
     add("hotspot", "turn the hotspot on or off, give it a new password, or open it as the button at boot does",
         "on|off|password|open", cmd_hotspot);
     add("fs", "file system status", nullptr, cmd_fs);

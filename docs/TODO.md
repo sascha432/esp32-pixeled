@@ -29,7 +29,11 @@ switch, sliders, animation, color, a script's slider, an animation left out of t
 overlay and a preset follow, the user's brightness stays 3 s before the device's. Before that,
 Control against a stand-in of the API (15 of 15, the old page fails the follow checks). 125 KB of
 internal RAM free afterwards. Open: the same on the test matrix (768 LEDs, its presets of version
-1) and Home Assistant itself showing the numbers (only the MQTT side was checked).
+1) and Home Assistant itself showing the numbers (only the MQTT side was checked). Then the two
+problems found on the way: the Wi-Fi's address timeout and reason 15's second try (phase 1
+below; the "no address" was the DHCP server off the network) and the serial tools (921600 with
+retries, `tools/flash_read.py`; the test board's link below), both on the WLED controller;
+`tools/test_web.py` 73 of 73 with that firmware.
 
 State 2026-11-06, scripts only in RAM while they run: the render task loads the program of the
 script shown (and of the one fading out) from the file system and gives it back when it goes and
@@ -257,9 +261,18 @@ bytes). Not tried: the factory reset path (it erases the test board's settings).
   restart over the web API): the station was connected to 'WhatDoesTheFoxSay?' 4 s after boot,
   DHCP never answered, `wifi status` said "connecting" for minutes and nothing retried; `wifi
   reconnect` went on to the second saved network (wrong password) and back, still without an
-  address; a restart from the console brought it back (33.6 s to connect). The station has no
-  timeout for the address: one (30 s?) that disconnects and tries again would end it. Other
-  boots the same day got their address in 0.2 s.
+  address; a restart from the console brought it back (33.6 s to connect). The cause: the DHCP
+  server (acidpi4, 192.168.0.4, on the Wi-Fi) had lost its network at 15:42:47 UTC, the minute of
+  the restart (Home Assistant's log on it: "Network unreachable"), and booted at 15:52:20; dhcpd's
+  first answer to the board came at 15:52:26, no client got one in between. The restart from the
+  console only came in that minute. Fixed 2026-12-03 (architecture.md section 9.2): 30 s without
+  an address after the association is a failed attempt. Tried against that server, its answers to
+  the board dropped by an nft rule (dhcpd running, the rule and its file removed afterwards):
+  after a reconnect and after a restart, two attempts given up 30 s after the association each
+  (network 1, then the repeater network 2), connected 0.1 s after the association once it
+  answered; the server back while the board waits: the address 2.4 s later, nothing given up.
+  20 reconnects in a row: all on network 1 in 2.6 to 3.6 s, one with reason 15 and its second
+  try (before: "wrong Wi-Fi password", the next network). Also 12 restarts over the web API.
 * Headless recovery: built 2026-10-21 (architecture.md section 9.1): 5 minutes without Wi-Fi open
   the hotspot (password), the board's hotspot button held at boot opens it without one (button 4
   on the test board). Both tried 2026-10-22 (the button by the user, the 5 minutes with
@@ -349,10 +362,17 @@ bytes). Not tried: the factory reset path (it erases the test board's settings).
   runtime pins (NVS) for LED lanes, power switch, motion, I2C, LDR, buttons.
 * Test board: the WLED controller PCB on COM4 (variant `esp32_devkit.wled_controller_rev1_1`),
   one strip of 32 LEDs on lane 1 (GPIO 27). 2026-12-03: it ran kfc_fw; erased and flashed again
-  (layout 8 x 4 on lane 1, 192.168.0.223, hotspot `pixeled-a260`). Its FTDI link corrupts esptool's
-  transfers at 921600 and 460800 baud: flash at 115200 (`ESPBAUD=115200`). Reading kfc_fw's flash
-  failed its checksum at 115200 too in two regions (0x100000 to 0x200000, from 0x2c0000), every
-  try: the flash may have weak areas; PixeLED's writes there verified. Flashed 2026-10-19: boots, Wi-Fi, console; the RMT
+  (layout 8 x 4 on lane 1, 192.168.0.223, hotspot `pixeled-a260`). Its serial link (FTDI
+  A50285BI) damages what the board sends: about one byte in 100,000 at 921600 (4 to 15 of 1 MB,
+  single bytes replaced, none lost), at 460800 and 230400 too, and kfc_fw's backup failed at
+  115200 as well. Measured 2026-12-03: the board's MD5 of a region was the same each time and
+  equal to the file written, so the flash is fine (not weak areas, as thought when kfc_fw's
+  backup failed); the LED supply and data pins held low (esptool register writes) and one block
+  in flight instead of 64 did not end it: the wiring or the adapter, to check. Writes are checked
+  by the board's MD5 and verify at 921600 (main firmware 14.9 s, before 92.5 s at 115200); reads
+  go through `tools/flash_read.py` (checked 16 KB pieces, 1 MB in 19 s). Opening COM4 with DTR
+  and RTS released reset the board once (the first open of the day), not the later times.
+  Flashed 2026-10-19: boots, Wi-Fi, console; the RMT
   output lights the strip (`leds 32 0 0 40`, GRB). The supply MOSFET (GPIO 21) is on while high,
   not inverted as the old notes said; its indicator LED is lit by the supply (on the MOSFET, no GPIO: `power_led_gpio` -1). Netlist of the PCB
   (2026-10-21): GPIO 4 goes to the IR receiver footprint (not in `Info`), 2, 5, 12, 17, 18, 23 are

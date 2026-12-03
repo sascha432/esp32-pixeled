@@ -294,9 +294,24 @@ fits every wiring of a board (not built: `main` uses the board's pins as they ar
 * **Fast reconnect**: DHCP skips the ARP probe of the offered address and asks for the last
   address again.
 * A router with WPA3 and protected management frames keeps the connection of a device that was
-  reset for a few seconds and does not answer its new login in time (reason 2). The first retry
-  comes after 1 s and goes to the same network. A network saved without a password against a
-  secured one ends in reason 210, shown as "the network needs a password, add it again".
+  reset for a few seconds and does not answer its new login in time (reason 2), or, right after a
+  reconnect, lets the WPA handshake time out (reason 15, which a wrong password gives as well: 1
+  of 20 reconnects on the WLED controller, 2026-12-03, as hassctrl saw). The first retry comes
+  after 1 s and goes to the same network; a wrong password fails it too and is shown then. A
+  network saved without a password against a secured one ends in reason 210, shown as "the network
+  needs a password, add it again".
+* **No address** (built 2026-12-03): associated with the access point, but no address from its
+  DHCP within 30 s (`network::kAddressTimeoutMs`): the attempt failed ("no address from the
+  router (DHCP)"), the device connects again, to the next saved network in range as after any
+  failed attempt. Before, it stayed at "connecting" without an error: seen 2026-12-03 on the WLED
+  controller while the home network's DHCP server (a Pi on the Wi-Fi) had lost its own network
+  for 10 minutes; its log has no request of any client in that time. The DHCP client asks every
+  4 s while the device stays associated, so an address comes within seconds of the server's
+  return (2.4 s, tried), with or without the timeout. Tried against that server with its answers
+  to the board dropped (an nft rule, dhcpd running): two attempts given up 30 s after the
+  association each, network 1 then 2, connected 0.1 s after the association once it answered;
+  the same after a restart. Console `wifi drop-address <n>` ignores the next n addresses without
+  a server.
 * Wi-Fi power save (modem sleep, `WIFI_PS_MIN_MODEM`): the radio sleeps between the router's
   beacons; on the ESP32 test board the idle current at 5 V drops from 70 to 80 mA to 15 to 25 mA,
   ping goes from 13 ms to 80 ms on average (up to 150 ms), and every packet, a command to switch
@@ -363,7 +378,7 @@ fits every wiring of a board (not built: `main` uses the board's pins as they ar
 | Component | Responsibility |
 | --- | --- |
 | `platform` | boot log, both NVS partitions, LittleFS at `/fs`, the settings class, the device name (`pixeled-` and the last two MAC bytes), SNTP with its two servers and the time zone, an IANA name or a POSIX TZ rule (`time_sync.cpp`, the IANA zone table in `timezone.cpp`, built by `tools/build_timezones.py`); `build_time()`; `restart()` for every restart of the firmware: `esp_restart()` with the RTC watchdog armed for 5 s, so a shutdown handler that waits cannot keep the board up (the next start then reports a watchdog reset) |
-| `network` | the station and hotspot state machine of sections 9.1 and 9.2, up to 5 stored networks, the hotspot password, scan results, stored in the settings NVS. One task owns the driver and the state; commands are queued, readers get copies (`status()`). Files: `network.cpp` (the state, the task, start, modem sleep), `station.cpp` (scan, connect, retry, roam), `commands.cpp` (the saved networks), `api.cpp` (the calls of other tasks, the holds and the activity of section 9.2). mDNS: the device answers as `<device name>.local` and announces `_http._tcp`, in both apps |
+| `network` | the station and hotspot state machine of sections 9.1 and 9.2, up to 5 stored networks, the hotspot password, scan results, stored in the settings NVS. One task owns the driver and the state; commands are queued, readers get copies (`status()`). Files: `network.cpp` (the state, the task, start, modem sleep), `station.cpp` (scan, connect, retry, roam, the address timeout), `commands.cpp` (the saved networks), `api.cpp` (the calls of other tasks, the holds and the activity of section 9.2). mDNS: the device answers as `<device name>.local` and announces `_http._tcp`, in both apps |
 | `webserver` | captive portal DNS and redirect, the status API and the built-in page, the setup pages, login, Wi-Fi, hotspot, update, files, log and backup API, the time API (`register_time_routes`, registered by `main` only). Serves the web files from LittleFS, with a recovery page compiled in that works without the file system ([ui/web/web-recovery.md](ui/web/web-recovery.md)). `Config::add_routes` lets `main` register more routes (the LED, audio, MQTT and time API). Routes are made with `detail::route()` (the main firmware has WebSocket support, `CONFIG_HTTPD_WS_SUPPORT`, which adds fields to `httpd_uri_t`). The pages follow their state on one WebSocket per tab, `/api/live` (`live.cpp`, [ui/web/web-app.md](ui/web/web-app.md) section 4.1): a route file splits its GET into a `StateWriter` and registers it with `add_live_topic` (`px/webserver/http.hpp`, also the LED, preset, audio and MQTT APIs); the answer is pushed when it changes, up to 3 paths per tab, the login checked before the handshake and on every check, `{}` after 10 s without a frame; not in the recovery app (`"live": false` in `/api/status`). Sessions (`idle.cpp`, the server's `open_fn` and `close_fn`): every send and receive notes the time, a session silent for 30 s is closed (not a WebSocket, not a long response; TCP keep-alive finds a dead socket); every byte received is activity for modem sleep. Long responses (`files.zip`) run on a task of their own (`px/webserver/async.hpp`). 12 sessions, the oldest closed when a 13th comes (LRU); that needs a free lwIP socket, so sessions, the server's 3 sockets, the captive DNS (open only while the hotspot is on) and the device's own clients stay within `CONFIG_LWIP_MAX_SOCKETS` (24, a `static_assert` in `webserver.cpp`) |
 | `ota` | firmware and file system images from an upload, a tool or a URL download, app rollback ([ui/web/web-app.md](ui/web/web-app.md) section 5), restart into the recovery app and back, partition layout of section 9.5 |
 | `devconsole` | serial command line for development (`CONFIG_PX_DEV_CONSOLE`): Wi-Fi networks, hotspot (`hotspot open` as the button at boot), file system, memory, log level, light sensor, relay, motion sensor, audio, LEDs (palette, presets), the scripts (`script`, with `CONFIG_PX_SCRIPTS`), buttons (`input`), MQTT (`mqtt`, its settings without the password), lwIP's sockets (`sockets`), the stack of every task (`mem tasks`), restart, factory reset, a crash on purpose (`crash yes`) (`help` lists them); `wifi status` shows modem sleep (`modem:`) |
@@ -468,6 +483,7 @@ esp32-pixeled/
                                  scripts.js and glow/ (the example scripts) with CONFIG_PX_SCRIPTS
   tools/
     build.py, build_fs.py, update.py   firmware, file system image, update over the network
+    flash_read.py                      a partition or region of a board's flash, in checked pieces (a noisy link)
     build_web.py                       the web files for one firmware (board-only pages left out, Bootstrap purged, minified)
     host_test.py, msvc.py              host tests (msvc.py finds MSVC, cmake, ninja)
     test_web.py                        the web API against a device

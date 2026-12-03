@@ -251,9 +251,20 @@ void on_scan_done()
     }
 }
 
+void on_associated()
+{
+    if (t.status.state != StaState::Connecting) {
+        return;
+    }
+    t.associated = true;
+    t.address_deadline = now() + pdMS_TO_TICKS(kAddressTimeoutMs);
+    ESP_LOGI(kTag, "associated with '%s', waiting for the address", t.status.ssid);
+}
+
 void on_disconnected(uint8_t reason)
 {
     t.status.ip[0] = 0;
+    t.associated = false;
     if (g_restarting) {
         return;
     }
@@ -336,6 +347,13 @@ void remember_access_point()
 void on_got_ip(uint32_t ip)
 {
     esp_ip4_addr_t address{.addr = ip};
+    if (t.drop_addresses > 0) {
+        t.drop_addresses--;
+        ESP_LOGW(kTag, "address " IPSTR " ignored (wifi drop-address), %u more", IP2STR(&address),
+                 t.drop_addresses);
+        return;
+    }
+    t.associated = false;
     snprintf(t.status.ip, sizeof(t.status.ip), IPSTR, IP2STR(&address));
     t.status.state = StaState::Connected;
     t.status.error[0] = 0;
@@ -369,6 +387,25 @@ void on_got_ip(uint32_t ip)
         ESP_LOGI(kTag, "connected again: the hotspot stays on for %lu minutes",
                  static_cast<unsigned long>(kAfterConnectMs / 60000));
     }
+}
+
+// Seen 2026-12-03: the DHCP server (a Pi on the Wi-Fi) lost its network for 10 minutes; the device
+// stayed at "connecting" without an error the whole time. The DHCP client keeps asking while the
+// device stays; the timeout shows the problem and gives the other saved networks their turn.
+void on_address_timeout()
+{
+    t.associated = false;
+    set_error("no address from the router (DHCP)");
+    ESP_LOGW(kTag, "'%s': no address within %lu s of the association, connecting again", t.status.ssid,
+             static_cast<unsigned long>(kAddressTimeoutMs / 1000));
+    // a failed attempt: the next one takes another saved network in range, with a scan
+    if (t.current >= 0) {
+        t.failed |= 1u << t.current;
+    }
+    t.fast_attempt = false;
+    t.fast_failed = true;
+    setup_attempt_failed(false);
+    disconnect_on_purpose();
 }
 
 void check_signal()

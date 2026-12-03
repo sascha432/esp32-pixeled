@@ -49,6 +49,9 @@ constexpr uint32_t kWeakForMs = 30000;
 constexpr int8_t kRoamMarginDb = 8;   // a new access point has to be this much stronger
 // a device with saved networks and no connection for this long opens its hotspot
 constexpr uint32_t kOfflineHotspotMs = 5 * 60 * 1000;
+// Associated with the access point but no address from its DHCP for this long: the attempt
+// failed and the device connects again (docs/architecture.md section 9.2).
+constexpr uint32_t kAddressTimeoutMs = 30000;
 
 enum class Policy : uint8_t {
     EnteredOrder,
@@ -175,6 +178,11 @@ esp_err_t open_hotspot();
 // stored. For trying the hotspot of an offline device (kOfflineHotspotMs).
 constexpr uint32_t kMaxPauseS = 3600;
 esp_err_t pause(uint32_t seconds);
+// Development (the console's `wifi drop-address`): the next `count` addresses from DHCP (at most
+// kMaxDropAddresses) are ignored, as if the router had not answered, and a connection in use
+// starts again; for trying kAddressTimeoutMs. Not stored.
+constexpr uint8_t kMaxDropAddresses = 10;
+esp_err_t drop_addresses(uint8_t count);
 esp_err_t set_hotspot(bool on);
 esp_err_t new_hotspot_password();
 // Modem sleep (WIFI_PS_MIN_MODEM, docs/architecture.md section 9.2): the radio sleeps between the

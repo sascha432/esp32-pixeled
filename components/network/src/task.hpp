@@ -44,6 +44,7 @@ enum class MsgType : uint8_t {
     Hold,
     // wake_activity while the modem sleeps
     Activity,
+    DropAddresses,
     WifiEvent,
     GotIp,
 };
@@ -128,6 +129,12 @@ struct Task {
     bool fast_allowed = false;
     // start of the running connection attempt, including its scan
     TickType_t connect_started = 0;
+    // the running attempt is associated with its access point and waits for the address until
+    // address_deadline (kAddressTimeoutMs)
+    bool associated = false;
+    TickType_t address_deadline = 0;
+    // development: addresses still to be ignored (drop_addresses)
+    uint8_t drop_addresses = 0;
     // the next connection scan tries this saved network first, once (add_network connect_now)
     int prefer = -1;
     bool modem_sleep = false;
@@ -186,8 +193,12 @@ void start_connect();
 // Disconnects on purpose; the disconnect event then starts the next connection.
 void disconnect_on_purpose();
 void on_scan_done();
+// associated with the access point: the wait for the address starts
+void on_associated();
 void on_disconnected(uint8_t reason);
 void on_got_ip(uint32_t ip);
+// no address within kAddressTimeoutMs of the association: a failed attempt, connects again
+void on_address_timeout();
 // roaming: a weak signal for a while scans for a better access point
 void check_signal();
 // the hotspot of the setup or of the offline device stays on this long after a connection

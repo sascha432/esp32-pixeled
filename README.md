@@ -12,8 +12,9 @@ The design is in [docs/architecture.md](docs/architecture.md) (infrastructure) a
 
 Built:
 
-* Wi-Fi with up to 5 networks, entered order or strongest signal, roaming on a weak signal;
-  modem sleep 5 minutes after the LEDs went off and the web UI went idle.
+* Wi-Fi with up to 5 networks, entered order or strongest signal, roaming on a weak signal, a
+  new attempt when the router gives no address within 30 s; modem sleep 5 minutes after the LEDs
+  went off and the web UI went idle.
 * Hotspot with a captive portal for the first setup (open while setting up), mDNS
   `<device>.local`.
 * Headless recovery: the hotspot opens after 5 minutes without Wi-Fi, or open when the board's
@@ -143,6 +144,13 @@ python tools/build_fs.py esp32s3_devkit -p COM9          # the web UI
 Flashing the recovery app also resets the boot selection: the device starts the recovery app
 until a main firmware is flashed or uploaded. Firmware and web UI go together: a firmware with a
 change to the API is flashed with the web image built from the same commit.
+
+All three run at 921600 baud unless `-b` or `ESPBAUD` says otherwise, and try a failed serial
+step up to 3 times. Every write is checked by the board's MD5, so it is safe on a noisy link;
+reads are what such a link damages, so `build_fs.py` reads the board's files (to keep its presets)
+with `tools/flash_read.py`, 16 KB at a time, each piece checked and read again when damaged. It
+also makes backups: `python tools/flash_read.py -p COM9 0 0x400000 backup.bin` (the whole 4 MB) or
+`python tools/flash_read.py -p COM9 storage storage.bin` (a partition).
 
 ## First setup
 
