@@ -80,7 +80,7 @@ Built:
 * The LED supply goes off in the panic handler.
 * Optional hardware started from the board's pins: LED power switch (relay or MOSFET, off at
   boot), motion sensor, light sensor (BH1750 or LDR), microphone.
-* Serial console for development.
+* Serial console for development, only in a development build (`tools/build.py <board> --dev`).
 
 Planned ([docs/leds.md](docs/leds.md)):
 
@@ -144,6 +144,9 @@ python tools/build_fs.py esp32s3_devkit -p COM9          # the web UI
 Flashing the recovery app also resets the boot selection: the device starts the recovery app
 until a main firmware is flashed or uploaded. Firmware and web UI go together: a firmware with a
 change to the API is flashed with the web image built from the same commit.
+
+`--dev` builds the development firmware instead: the serial console and the test hooks only it
+uses, for tests only (docs/architecture.md section 2). A normal build has none of it.
 
 All three run at 921600 baud unless `-b` or `ESPBAUD` says otherwise, and try a failed serial
 step up to 3 times. Every write is checked by the board's MD5, so it is safe on a noisy link;

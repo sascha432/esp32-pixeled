@@ -15,6 +15,7 @@
 #include <string_view>
 
 #include "esp_err.h"
+#include "sdkconfig.h"
 #include "px/memory/large.hpp"
 
 namespace px::webserver {
@@ -58,9 +59,11 @@ struct Config {
 // Starts the server and the DNS responder. The network component has to be started.
 esp_err_t start(const Config &config);
 
-// Removes the web UI login (the console, a long press of the button at boot): the web UI is open
-// in setup mode until a new login is created.
+#if CONFIG_PX_DEV_CONSOLE
+// Removes the web UI login (the console's `login-reset`): the web UI is open in setup mode until
+// a new login is created.
 esp_err_t reset_login();
+#endif
 
 // The web UI login from a file (the backup file, docs/ui/web/web-app.md section 4): checks `username` and `password` like the setup page, and with `apply` stores them
 // in place of the login there is. That ends every session, the browser that sent the file

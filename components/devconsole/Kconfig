@@ -1,10 +1,16 @@
 menu "PixeLED development console"
 
     config PX_DEV_CONSOLE
-        bool "Serial console for development"
-        default y
+        bool "Serial console and test hooks for development"
+        default n
         help
-            A command line on the serial port: Wi-Fi networks, hotspot, file system, restart and
-            factory reset. For testing before the setup screens exist; removable with this option.
+            For tests only, off in a normal build: `python tools/build.py <board> --dev` turns it
+            on (the layer sdkconfig.dev). A command line on the serial port (Wi-Fi networks,
+            hotspot, LEDs, sensors, file system, restart, factory reset) and the code that only
+            it uses in the other components: Wi-Fi pause and ignored addresses, the LED task held
+            for the output commands, the parallel encoder's timing (in its interrupt) and test,
+            the script disassembler, the light sensor's calibration, the login reset, the serial
+            log level and the getters of the console's status commands. Without it none of that
+            is compiled in.
 
 endmenu

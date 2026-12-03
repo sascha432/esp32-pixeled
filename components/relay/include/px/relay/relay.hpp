@@ -11,6 +11,7 @@
 #include <cstddef>
 
 #include "esp_err.h"
+#include "sdkconfig.h"
 
 namespace px::relay {
 
@@ -31,8 +32,11 @@ bool set(unsigned relay, bool on);
 // 5: the LED supply). Once, after start().
 void off_at_crash(unsigned relay);
 
+// the console's `relay`
+#if CONFIG_PX_DEV_CONSOLE
 // Whether relay `relay` is on, read from its pin; false for a relay that is not there.
 bool is_on(unsigned relay);
+#endif
 
 // The GPIO of relay `relay`, -1 when there is none.
 int gpio_of(unsigned relay);

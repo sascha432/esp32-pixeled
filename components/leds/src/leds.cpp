@@ -115,7 +115,9 @@ enum class MsgType : uint8_t {
     Lanes,
     AutoOff,
     Motion,
+#if CONFIG_PX_DEV_CONSOLE
     Suspend,
+#endif
     Style,
     Overlay,
     Transition,
@@ -194,7 +196,10 @@ struct Task {
     uint8_t *frame = nullptr;
     size_t frame_size = 0;
     bool lanes_ready = false;
+#if CONFIG_PX_DEV_CONSOLE
+    // the console's output commands hold the lanes (suspend)
     bool suspended = false;
+#endif
     // the fade: the level in 1/256 steps
     uint32_t level = 0;
     // a transition instead of the fade (set_transition): its time, -1 none, and the way from the
@@ -973,9 +978,19 @@ void copy_preview()
     xSemaphoreGive(g_lock);
 }
 
+// the console's output commands hold the lanes (suspend); always false without the console
+bool held_by_console()
+{
+#if CONFIG_PX_DEV_CONSOLE
+    return t.suspended;
+#else
+    return false;
+#endif
+}
+
 void render_frame(int64_t now_us)
 {
-    if (!t.lanes_ready || t.suspended) {
+    if (!t.lanes_ready || held_by_console()) {
         return;
     }
     // the fade toward the brightness, or to dark when off
@@ -1283,6 +1298,7 @@ void handle(const Msg &msg)
         xSemaphoreGive(g_lock);
         save(kKeyOverlay, t.overlay);
         break;
+#if CONFIG_PX_DEV_CONSOLE
     case MsgType::Suspend:
         t.suspended = msg.value != 0;
         if (t.suspended) {
@@ -1292,6 +1308,7 @@ void handle(const Msg &msg)
             apply_layout();
         }
         break;
+#endif
 #if CONFIG_PX_SCRIPTS
     case MsgType::Script:
         take_script_change(msg.value);
@@ -1349,7 +1366,7 @@ void publish()
     g_status.send_us = t.send_us;
     g_status.power_mw = t.power_mw;
     g_status.limited = t.limited;
-    std::snprintf(g_status.error, sizeof(g_status.error), "%s", t.suspended ? "suspended by the console" : t.error);
+    std::snprintf(g_status.error, sizeof(g_status.error), "%s", held_by_console() ? "suspended by the console" : t.error);
     xSemaphoreGive(g_lock);
 }
 
@@ -1367,7 +1384,7 @@ void task(void *)
     for (;;) {
         const int64_t now = esp_timer_get_time();
         // idle (nothing to show, dark and the supply off): wait for a command only
-        const bool idle = !t.lanes_ready || t.suspended || (!t.state.on && t.level == 0 && !t.supply_on);
+        const bool idle = !t.lanes_ready || held_by_console() || (!t.state.on && t.level == 0 && !t.supply_on);
         // the status (the hold's countdown) stays current while idle: a second at most
         const TickType_t wait = idle ? pdMS_TO_TICKS(1000)
                                      : (next_us > now ? pdMS_TO_TICKS((next_us - now + 999) / 1000) : 0);
@@ -1951,6 +1968,7 @@ void motion(bool detected)
     post(MsgType::Motion, detected ? 1 : 0);
 }
 
+#if CONFIG_PX_DEV_CONSOLE
 void suspend(bool suspended)
 {
     post(MsgType::Suspend, suspended ? 1 : 0);
@@ -1960,4 +1978,5 @@ void suspend(bool suspended)
     }
 }
 
+#endif
 } // namespace px::leds

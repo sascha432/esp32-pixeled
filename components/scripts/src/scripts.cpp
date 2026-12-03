@@ -999,6 +999,7 @@ uint32_t compiler_stack_peak()
     return g_stack_peak;
 }
 
+#if CONFIG_PX_DEV_CONSOLE
 esp_err_t disassemble(const char *slug, void (*line)(const char *text, void *context), void *context)
 {
     if (g_lock == nullptr || !valid_slug(slug)) {
@@ -1027,5 +1028,6 @@ esp_err_t disassemble(const char *slug, void (*line)(const char *text, void *con
     memory::release_large(workspace);
     return ESP_OK;
 }
+#endif
 
 } // namespace px::scripts

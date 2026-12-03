@@ -16,6 +16,7 @@
 #include <string_view>
 
 #include "esp_err.h"
+#include "sdkconfig.h"
 #include "px/effects/glow.hpp"
 
 namespace px::scripts {
@@ -79,7 +80,9 @@ esp_err_t run(std::string_view source, effects::glow::Error &error);
 esp_err_t remove(const char *slug);
 // the most stack a compile took (the console's `script`)
 uint32_t compiler_stack_peak();
+#if CONFIG_PX_DEV_CONSOLE
 // The program of `slug` as text, a line at a time (compiled again; the console's `script dis`)
 esp_err_t disassemble(const char *slug, void (*line)(const char *text, void *context), void *context);
+#endif
 
 } // namespace px::scripts

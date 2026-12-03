@@ -253,9 +253,11 @@ void handle(const Msg &msg)
     case MsgType::ForceHotspot:
         t.force_hotspot = msg.value != 0;
         break;
+#if CONFIG_PX_DEV_CONSOLE
     case MsgType::Pause:
         cmd_pause(msg.ip);
         break;
+#endif
     case MsgType::OpenHotspot:
         // someone at the device (the board's button): open, as in the first setup, until the
         // time after the next connection is over
@@ -289,6 +291,7 @@ void handle(const Msg &msg)
     case MsgType::Activity:
         g_wake_posted.store(false);
         break;
+#if CONFIG_PX_DEV_CONSOLE
     case MsgType::DropAddresses:
         t.drop_addresses = static_cast<uint8_t>(msg.value);
         ESP_LOGW(kTag, "the next %u addresses are ignored (wifi drop-address)", t.drop_addresses);
@@ -296,6 +299,7 @@ void handle(const Msg &msg)
             cmd_reconnect();
         }
         break;
+#endif
     case MsgType::WifiEvent:
         handle_wifi_event(msg.event, msg.reason);
         break;

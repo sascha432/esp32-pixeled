@@ -33,7 +33,14 @@ internal RAM free afterwards. Open: the same on the test matrix (768 LEDs, its p
 problems found on the way: the Wi-Fi's address timeout and reason 15's second try (phase 1
 below; the "no address" was the DHCP server off the network) and the serial tools (921600 with
 retries, `tools/flash_read.py`; the test board's link below), both on the WLED controller;
-`tools/test_web.py` 73 of 73 with that firmware.
+`tools/test_web.py` 73 of 73 with that firmware. After that the console and its test hooks went
+into the development build only (`tools/build.py --dev`, architecture.md section 2): the normal
+build has none of their symbols or strings (1,470,096 bytes instead of 1,537,728), no console on
+the serial port, `test_web.py` 73 of 73; the `--dev` build on the board: the LED task held and
+released, the encoder test and timing, the disassembler, relay, motion, log level and
+`wifi drop-address` (14 of 14). The WLED controller runs the normal build. Built: the four
+boards and both recovery apps, the S3 and the C3 with `--dev` too, no warnings; host tests 127
+of 127.
 
 State 2026-11-06, scripts only in RAM while they run: the render task loads the program of the
 script shown (and of the one fading out) from the file system and gives it back when it goes and

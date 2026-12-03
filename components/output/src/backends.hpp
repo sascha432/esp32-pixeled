@@ -33,9 +33,11 @@ constexpr size_t kMaxLanes = 16;
 esp_err_t start(const Lane *lanes, size_t count);
 void stop();
 esp_err_t show(const uint8_t *rgb, uint32_t timeout_ms);
+#if CONFIG_PX_DEV_CONSOLE
 // px::output::encoder_max_us(), encoder_test()
 uint32_t encoder_max_us();
 std::expected<uint32_t, esp_err_t> encoder_test();
+#endif
 } // namespace parallel
 
 } // namespace px::output::detail

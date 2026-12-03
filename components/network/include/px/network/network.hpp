@@ -34,6 +34,7 @@
 #include <cstdint>
 
 #include "esp_err.h"
+#include "sdkconfig.h"
 
 namespace px::network {
 
@@ -173,6 +174,7 @@ esp_err_t force_hotspot(bool on);
 // Someone at the device asks for the hotspot (the board's button held at boot): on and open, as
 // in the first setup, until 15 minutes after the next connection. Not stored.
 esp_err_t open_hotspot();
+#if CONFIG_PX_DEV_CONSOLE
 // Development (the console's `wifi pause`): the connection drops and the device tries no network
 // for `seconds` (at most kMaxPauseS), as if they were all gone; then it connects as usual. Not
 // stored. For trying the hotspot of an offline device (kOfflineHotspotMs).
@@ -183,6 +185,7 @@ esp_err_t pause(uint32_t seconds);
 // starts again; for trying kAddressTimeoutMs. Not stored.
 constexpr uint8_t kMaxDropAddresses = 10;
 esp_err_t drop_addresses(uint8_t count);
+#endif
 esp_err_t set_hotspot(bool on);
 esp_err_t new_hotspot_password();
 // Modem sleep (WIFI_PS_MIN_MODEM, docs/architecture.md section 9.2): the radio sleeps between the

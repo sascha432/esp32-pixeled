@@ -10,6 +10,7 @@
 #include <cstdint>
 
 #include "esp_err.h"
+#include "sdkconfig.h"
 
 namespace px::motion {
 
@@ -28,8 +29,11 @@ esp_err_t start(int gpio, bool active_high, Handler on_change);
 // A sensor is set up.
 bool running();
 
+// the console's `motion`
+#if CONFIG_PX_DEV_CONSOLE
 // The sensor's state now, without the hold (false without a sensor).
 bool occupied();
+#endif
 
 // The state with the hold, the one the handler gets (false without a sensor).
 bool detected();
@@ -37,15 +41,19 @@ bool detected();
 // How long the detected state stays on after the sensor's last motion; clamped to kMinHoldS to
 // kMaxHoldS. Any time, also before start; a running hold counts with the new time.
 void set_hold_s(uint32_t seconds);
+#if CONFIG_PX_DEV_CONSOLE
 uint32_t hold_s();
+#endif
 // The seconds until the detected state turns off without another motion, 0 while it is off or
 // the sensor still sees motion (the hold has not started).
 uint32_t hold_left_s();
 
+#if CONFIG_PX_DEV_CONSOLE
 // The GPIO of the sensor, -1 without one.
 int gpio();
 
 // Whether the sensor's output is high while it sees motion.
 bool active_high();
+#endif
 
 } // namespace px::motion

@@ -13,6 +13,7 @@
 #include <expected>
 
 #include "esp_err.h"
+#include "sdkconfig.h"
 
 namespace px::output {
 
@@ -55,8 +56,11 @@ Driver driver();
 void stop();
 
 bool running();
+// the lanes as started, for the console's `output`
+#if CONFIG_PX_DEV_CONSOLE
 size_t lane_count();
 const Lane &lane(size_t index);
+#endif
 
 // Sends one frame and waits until every lane is out (at most `timeout_ms`). `rgb` holds the
 // pixels of lane 1, then lane 2, ..., 3 bytes each in R, G, B; the backend puts them into the
@@ -66,6 +70,7 @@ esp_err_t show(const uint8_t *rgb, size_t length, uint32_t timeout_ms = 100);
 // the pixels of all lanes together
 size_t pixel_count();
 
+#if CONFIG_PX_DEV_CONSOLE
 // The parallel backend encodes while it sends: the longest time its interrupt took in the last
 // frame, in us (0 on RMT). Above 2.2 ms (three buffers) the DMA would catch up.
 uint32_t encoder_max_us();
@@ -73,5 +78,6 @@ uint32_t encoder_max_us();
 // every lane set (the slowest data), no LED gets it. The longest buffer in us;
 // ESP_ERR_NOT_SUPPORTED on RMT.
 std::expected<uint32_t, esp_err_t> encoder_test();
+#endif
 
 } // namespace px::output

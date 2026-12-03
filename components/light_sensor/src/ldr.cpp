@@ -91,6 +91,7 @@ void snapshot(float &millivolts, Point *points, size_t &count, bool &valid)
     taskEXIT_CRITICAL(&g_lock);
 }
 
+#if CONFIG_PX_DEV_CONSOLE
 esp_err_t store_points(const Point *points, size_t count)
 {
     platform::Settings settings(kNamespace, platform::Settings::Mode::ReadWrite);
@@ -107,6 +108,7 @@ esp_err_t store_points(const Point *points, size_t count)
     return err;
 }
 
+#endif
 void load_points()
 {
     Point stored[kMaxPoints] = {};
@@ -223,6 +225,7 @@ bool active()
     return g_active;
 }
 
+#if CONFIG_PX_DEV_CONSOLE
 bool reading(float &millivolts, float &ohms)
 {
     Point points[kMaxPoints];
@@ -233,6 +236,7 @@ bool reading(float &millivolts, float &ohms)
     return valid;
 }
 
+#endif
 bool lux(float &out)
 {
     Point points[kMaxPoints];
@@ -244,6 +248,7 @@ bool lux(float &out)
     return valid;
 }
 
+#if CONFIG_PX_DEV_CONSOLE
 bool default_lux(float &out)
 {
     Point points[kMaxPoints];
@@ -302,6 +307,7 @@ esp_err_t clear_points()
 {
     return store_points(nullptr, 0);
 }
+#endif
 
 size_t points(Point *out, size_t max)
 {

@@ -12,6 +12,7 @@
 #include <string_view>
 
 #include "px/effects/effects.hpp"
+#include "sdkconfig.h"
 
 namespace px::effects::glow {
 
@@ -98,7 +99,9 @@ Result render(const Program &program, Canvas &canvas, const Params &params, cons
 int32_t param_value(const Param &param, uint8_t slider);
 uint8_t param_slider(const Param &param, int32_t value);
 
+#if CONFIG_PX_DEV_CONSOLE
 // The program as text, a line per instruction (console `script dis`)
 void disassemble(const Program &program, void (*line)(const char *text, void *context), void *context);
+#endif
 
 } // namespace px::effects::glow

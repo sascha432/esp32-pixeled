@@ -25,9 +25,18 @@ Added
   Backups get through a noisy link at full speed, where esptool's `read-flash` (all in one
   transfer, one MD5 at the end) never did.
 * Console `wifi drop-address <n>`: the next n addresses from DHCP are ignored, as if the router
-  did not answer, to try the address timeout (development, not stored).
+  did not answer, to try the address timeout (development build, not stored).
 
 Changed
+
+* The serial console is off in a normal build, and with it every test hook that only it uses in
+  the other components: Wi-Fi pause and ignored addresses, the LED task held for the console's
+  output commands, the parallel output's timing in its interrupt and its encoder test, the script
+  disassembler, the light sensor's calibration, the login reset, the serial log level and the
+  console's getters. `python tools/build.py <board> --dev` builds them in, for tests
+  (`CONFIG_PX_DEV_CONSOLE`, the layer `sdkconfig.dev`; switching regenerates the sdkconfig).
+  The WLED controller's main firmware is 66 KB smaller without them; the serial port shows the
+  log only. Development builds are the same as before.
 
 * Flashing over serial is faster and tries again: `tools/build_fs.py -p` writes at 921600 baud
   (before at parttool's 115200) and reads the board's files with `flash_read.py` (before in one

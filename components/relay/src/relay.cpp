@@ -92,12 +92,14 @@ void off_at_crash(unsigned relay)
     }
 }
 
+#if CONFIG_PX_DEV_CONSOLE
 bool is_on(unsigned relay)
 {
     const int gpio = gpio_of(relay);
     return gpio >= 0 && (gpio_get_level(static_cast<gpio_num_t>(gpio)) != 0) != g_active_low[relay - 1];
 }
 
+#endif
 } // namespace px::relay
 
 // The panic handler, wrapped (CMakeLists.txt: -Wl,--wrap=esp_panic_handler, as ESP-IDF's own

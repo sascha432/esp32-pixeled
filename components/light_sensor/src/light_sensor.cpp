@@ -128,6 +128,7 @@ void task(void *)
     }
 }
 
+#if CONFIG_PX_DEV_CONSOLE
 esp_err_t store_scale(float value, bool calibrated)
 {
     platform::Settings settings(kNamespace, platform::Settings::Mode::ReadWrite);
@@ -144,6 +145,7 @@ esp_err_t store_scale(float value, bool calibrated)
     return err;
 }
 
+#endif
 void load_scale()
 {
     float stored = 0.0f;
@@ -212,6 +214,7 @@ bool lux(float &out)
     return valid;
 }
 
+#if CONFIG_PX_DEV_CONSOLE
 bool raw_lux(float &out)
 {
     if (ldr::active()) {
@@ -252,6 +255,7 @@ esp_err_t reset_calibration()
     }
     return store_scale(g_default_scale, false);
 }
+#endif
 
 float scale(bool *calibrated)
 {

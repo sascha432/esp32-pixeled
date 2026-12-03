@@ -421,11 +421,13 @@ esp_err_t start(const Config &config)
     return ESP_OK;
 }
 
+#if CONFIG_PX_DEV_CONSOLE
 esp_err_t reset_login()
 {
     return detail::auth::remove_user();
 }
 
+#endif
 bool import_login(const char *username, const char *password, bool apply, char *error, size_t error_size)
 {
     namespace auth = detail::auth;

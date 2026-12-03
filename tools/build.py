@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build, flash and monitor one board and one application with idf.py.
 
-    python tools/build.py <board>[.<variant>] [--app main|recovery] [idf.py actions and options ...]
+    python tools/build.py <board>[.<variant>] [--app main|recovery] [--dev] [idf.py actions and options ...]
 
 Examples:
     python tools/build.py esp32s3_devkit                          build the main firmware
@@ -12,6 +12,7 @@ Examples:
     python tools/build.py esp32s3_devkit menuconfig
     python tools/build.py esp32s3_devkit.kitchen -p COM9 flash    the variant "kitchen" of the board:
                                                              boards/esp32s3_devkit/variants/kitchen/
+    python tools/build.py esp32s3_devkit --dev -p COM9 flash      the development build, for tests
 
 Run it in a terminal prepared with the ESP-IDF activation script (EIM:
 C:\\Espressif\\tools\\Microsoft.v6.1.PowerShell_profile.ps1).
@@ -21,6 +22,11 @@ sdkconfig. The ESP-IDF defaults are layered (docs/architecture.md section 2):
 sdkconfig.defaults, boards/<board>/sdkconfig.defaults, sdkconfig.<app>, each followed by its
 <layer>.<target> file when it exists (sdkconfig.main.esp32). When a layer is newer than
 the generated sdkconfig, the sdkconfig is regenerated, so menuconfig changes are temporary.
+
+--dev (main firmware only) adds sdkconfig.dev as the last layer: the serial console and the test
+hooks only it uses (CONFIG_PX_DEV_CONSOLE, components/devconsole/Kconfig), off in a normal build.
+The build directory is the same; build/<board>/<app>/layers.txt records the layers of its
+sdkconfig, and another set (--dev on or off) regenerates it, which rebuilds everything.
 
 A variant of a board (docs/adding-a-board.md "Variants"): one unit's add-ons as a
 directory boards/<board>/variants/<variant>/ with px_board_variant.hpp (the changes
@@ -119,6 +125,9 @@ def main() -> None:
         sys.exit(0 if args else 2)
 
     board = args.pop(0)
+    # anywhere among the arguments
+    dev = "--dev" in args
+    args = [a for a in args if a != "--dev"]
     app = "main"
     if len(args) >= 2 and args[0] == "--app":
         app = args[1]
@@ -149,6 +158,10 @@ def main() -> None:
         layers.append(app_layer)
     if variant_dir is not None and (variant_dir / "sdkconfig.defaults").is_file():
         layers.append(variant_dir / "sdkconfig.defaults")
+    if dev:
+        if app != "main":
+            fail("--dev is for the main firmware (the recovery app has no console)")
+        layers.append(ROOT / "sdkconfig.dev")
 
     build_dir = ROOT / "build" / name / app
 
@@ -156,6 +169,9 @@ def main() -> None:
     # ignored by an existing build directory. The sdkconfig is regenerated instead; menuconfig
     # changes are temporary, permanent settings belong in the layer files.
     sdkconfig = build_dir / "sdkconfig"
+    # the layers the sdkconfig was made from: another set (--dev on or off) regenerates it too
+    record = build_dir / "layers.txt"
+    wanted = "".join(f"{p.relative_to(ROOT).as_posix()}\n" for p in layers)
     if sdkconfig.is_file():
         # ESP-IDF also reads <layer>.<target> next to every layer (sdkconfig.main.esp32)
         target = board_target(board_defaults)
@@ -164,6 +180,12 @@ def main() -> None:
         if newest > sdkconfig.stat().st_mtime:
             print(f"build.py: a config layer changed, regenerating {sdkconfig}", flush=True)
             sdkconfig.unlink()
+        elif not record.is_file() or record.read_text(encoding="utf-8") != wanted:
+            print(f"build.py: other config layers ({'with' if dev else 'without'} --dev), regenerating {sdkconfig}",
+                  flush=True)
+            sdkconfig.unlink()
+    build_dir.mkdir(parents=True, exist_ok=True)
+    record.write_text(wanted, encoding="utf-8")
 
     python = idf_python()
     idf = [

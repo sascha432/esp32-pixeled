@@ -88,8 +88,10 @@ volatile size_t g_refill = 0;
 // the times the DMA nearly caught up with the encoder (an interrupt late by more than 1.4 ms)
 volatile uint32_t g_late = 0;
 uint32_t g_late_reported = 0;
+#if CONFIG_PX_DEV_CONSOLE
 // the longest interrupt of the frame in CPU cycles, from the refill loop
 volatile uint32_t g_max_cycles = 0;
+#endif
 
 // The data slots of `count` positions from `first` on into `slots`: bit b of LED p of lane n is
 // bit n of slot b * 3 + 1 of the position.
@@ -153,7 +155,9 @@ IRAM_ATTR bool on_eof(gdma_channel_handle_t, gdma_event_data_t *event, void *)
         return false;
     }
     const auto last = static_cast<size_t>(done - g_descriptors);
+#if CONFIG_PX_DEV_CONSOLE
     const uint32_t start = esp_cpu_get_cycle_count();
+#endif
     size_t filled = 0;
     while (filled < kRing) {
         const size_t k = g_refill;
@@ -169,10 +173,12 @@ IRAM_ATTR bool on_eof(gdma_channel_handle_t, gdma_event_data_t *event, void *)
     if (filled >= kRing - 1) {
         g_late = g_late + 1;
     }
+#if CONFIG_PX_DEV_CONSOLE
     const uint32_t cycles = esp_cpu_get_cycle_count() - start;
     if (cycles > g_max_cycles) {
         g_max_cycles = cycles;
     }
+#endif
     return false;
 }
 
@@ -388,7 +394,9 @@ esp_err_t show(const uint8_t *rgb, uint32_t timeout_ms)
     for (size_t k = 0; k < kRing && fill(k); k++) {
     }
     g_refill = 0;
+#if CONFIG_PX_DEV_CONSOLE
     g_max_cycles = 0;
+#endif
 
     xSemaphoreTake(g_done, 0);
     lcd_ll_stop(g_hw);
@@ -416,6 +424,7 @@ esp_err_t show(const uint8_t *rgb, uint32_t timeout_ms)
     return ESP_OK;
 }
 
+#if CONFIG_PX_DEV_CONSOLE
 uint32_t encoder_max_us()
 {
     return g_max_cycles / (esp_clk_cpu_freq() / 1000000);
@@ -452,6 +461,7 @@ std::expected<uint32_t, esp_err_t> encoder_test()
     heap_caps_free(white);
     return longest / (esp_clk_cpu_freq() / 1000000);
 }
+#endif
 
 } // namespace px::output::detail::parallel
 

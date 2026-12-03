@@ -10,11 +10,12 @@
 //
 // Calibration is a step of adding a board (docs/adding-a-board.md, console `light`), not a user
 // setting: lux() is the measurement times the board's scale (px::board::Info::light_sensor_scale).
-// calibrate() finds the scale for a known light and keeps it in NVS for that device while the
-// board is set up; the result goes into the board info.
+// calibrate() (with the development console) finds the scale for a known light and keeps it in
+// NVS for that device while the board is set up; the result goes into the board info.
 
 #include "driver/i2c_master.h"
 #include "esp_err.h"
+#include "sdkconfig.h"
 
 namespace px::light_sensor {
 
@@ -24,6 +25,8 @@ esp_err_t start(i2c_master_bus_handle_t bus, float default_scale);
 // The ambient light in calibrated lux; false without a sensor or while it does not answer.
 bool lux(float &out);
 
+// the calibration of a new board, with the console's `light`
+#if CONFIG_PX_DEV_CONSOLE
 // what the sensor measures, without the scale
 bool raw_lux(float &out);
 
@@ -33,6 +36,7 @@ esp_err_t calibrate(float reference_lux);
 
 // back to the board's default scale (stored)
 esp_err_t reset_calibration();
+#endif
 
 // the scale in use and whether it is the device's own
 float scale(bool *calibrated = nullptr);

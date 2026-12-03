@@ -179,6 +179,7 @@ void cmd_import(const ImportJob &job)
     }
 }
 
+#if CONFIG_PX_DEV_CONSOLE
 void cmd_pause(uint32_t seconds)
 {
     // as if every saved network were gone: no attempt until the time is over (the offline hotspot
@@ -197,6 +198,7 @@ void cmd_pause(uint32_t seconds)
     ESP_LOGW(kTag, "Wi-Fi paused for %lu s", static_cast<unsigned long>(seconds));
 }
 
+#endif
 void cmd_reconnect()
 {
     reset_round();

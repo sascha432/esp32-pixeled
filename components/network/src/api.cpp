@@ -153,6 +153,7 @@ esp_err_t force_hotspot(bool on)
     return command(MsgType::ForceHotspot, 0, on ? 1 : 0);
 }
 
+#if CONFIG_PX_DEV_CONSOLE
 esp_err_t pause(uint32_t seconds)
 {
     Msg msg{};
@@ -165,6 +166,7 @@ esp_err_t drop_addresses(uint8_t count)
 {
     return command(MsgType::DropAddresses, 0, static_cast<int8_t>(std::min(count, kMaxDropAddresses)));
 }
+#endif
 
 esp_err_t open_hotspot()
 {

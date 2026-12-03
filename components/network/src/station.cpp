@@ -347,12 +347,14 @@ void remember_access_point()
 void on_got_ip(uint32_t ip)
 {
     esp_ip4_addr_t address{.addr = ip};
+#if CONFIG_PX_DEV_CONSOLE
     if (t.drop_addresses > 0) {
         t.drop_addresses--;
         ESP_LOGW(kTag, "address " IPSTR " ignored (wifi drop-address), %u more", IP2STR(&address),
                  t.drop_addresses);
         return;
     }
+#endif
     t.associated = false;
     snprintf(t.status.ip, sizeof(t.status.ip), IPSTR, IP2STR(&address));
     t.status.state = StaState::Connected;

@@ -361,8 +361,10 @@ void motion(bool detected);
 
 Status status();
 
+#if CONFIG_PX_DEV_CONSOLE
 // The console's output commands take the lanes for themselves: the task stops sending while
 // suspended and sets its lanes up again when resumed.
 void suspend(bool suspended);
+#endif
 
 } // namespace px::leds

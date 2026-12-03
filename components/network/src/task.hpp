@@ -38,13 +38,17 @@ enum class MsgType : uint8_t {
     NewHotspotPassword,
     ForceHotspot,
     OpenHotspot,
+#if CONFIG_PX_DEV_CONSOLE
     Pause,
+#endif
     Import,
     // hold_awake changed g_awake_holds: the task looks at once
     Hold,
     // wake_activity while the modem sleeps
     Activity,
+#if CONFIG_PX_DEV_CONSOLE
     DropAddresses,
+#endif
     WifiEvent,
     GotIp,
 };
@@ -133,8 +137,10 @@ struct Task {
     // address_deadline (kAddressTimeoutMs)
     bool associated = false;
     TickType_t address_deadline = 0;
+#if CONFIG_PX_DEV_CONSOLE
     // development: addresses still to be ignored (drop_addresses)
     uint8_t drop_addresses = 0;
+#endif
     // the next connection scan tries this saved network first, once (add_network connect_now)
     int prefer = -1;
     bool modem_sleep = false;
@@ -211,7 +217,9 @@ void cmd_remove(uint8_t index);
 void cmd_move(uint8_t index, int8_t delta);
 void cmd_import(const ImportJob &job);
 void cmd_reconnect();
+#if CONFIG_PX_DEV_CONSOLE
 // development: the connection drops, no attempt for `seconds`
 void cmd_pause(uint32_t seconds);
+#endif
 
 } // namespace px::network::detail

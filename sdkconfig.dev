@@ -1,0 +1,3 @@
+# The development build (python tools/build.py <board> --dev), the last layer: the serial console
+# and the test hooks only it uses (components/devconsole/Kconfig). For tests only.
+CONFIG_PX_DEV_CONSOLE=y

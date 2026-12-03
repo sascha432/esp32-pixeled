@@ -14,6 +14,7 @@
 #include <cstddef>
 
 #include "esp_log.h"
+#include "sdkconfig.h"
 
 namespace px::logbuf {
 
@@ -26,9 +27,11 @@ void restore();
 bool debug();
 void set_debug(bool on);
 
+#if CONFIG_PX_DEV_CONSOLE
 // The level of the serial output, for every tag and for LVGL's (the console keeps LVGL's info
 // messages apart). Before the first call both are CONFIG_LOG_DEFAULT_LEVEL.
 void set_console_level(esp_log_level_t level, esp_log_level_t lvgl_level);
+#endif
 
 // the size of the buffer, 0 when it could not be allocated
 size_t capacity();

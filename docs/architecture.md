@@ -65,7 +65,23 @@ schedules, Ethernet, IR remotes, the ESP32-P4, clocked LEDs (APA102), RGBW
 * Host builds (tests) are a plain CMake project in `host/` that compiles the pure components
   directly, without the ESP-IDF build system. Compiler: MSVC of Visual Studio 2022, with the cmake
   and ninja that ESP-IDF installs.
-* **Options** that take a feature out whole: `CONFIG_PX_DEV_CONSOLE` (the serial console) and
+* **Development build** (since 2026-12-03): `CONFIG_PX_DEV_CONSOLE` is off in a normal build and
+  only for tests: `tools/build.py <board> --dev` adds the layer `sdkconfig.dev` that turns it on
+  (main firmware; the recovery app has no console). It holds the serial console and every hook
+  that only the console uses in the other components, each in `#if CONFIG_PX_DEV_CONSOLE`: the
+  network's `pause` and `drop_addresses` (with their messages, the counter and its check in the
+  address handler), the LED task held for the output commands (`suspend`, its flag read through
+  `held_by_console()`), the parallel output's interrupt timing (`encoder_max_us`, the cycle count
+  in the interrupt) and `encoder_test`, the script disassembler (`scripts::disassemble`,
+  `glow::disassemble`), the light sensor's calibration (`calibrate`, `reset_calibration`,
+  `raw_lux`, the LDR's points), `webserver::reset_login`, `logbuf::set_console_level` and the
+  getters only the console's status commands read (`output::lane`, `motion::occupied`, ...,
+  `relay::is_on`). Without it none of that is in the firmware: the WLED controller's main
+  firmware 1,470,096 bytes instead of 1,537,728 (2026-12-03), no symbol or string of it left
+  (checked with nm). `build/<board>/<app>/layers.txt` records the layers, so switching `--dev`
+  regenerates the sdkconfig. The host tests build the development code (their
+  `tests/stubs/sdkconfig.h`).
+* **Options** that take a feature out whole: `CONFIG_PX_DEV_CONSOLE` (above) and
   `CONFIG_PX_SCRIPTS` (Glow, [glow.md](glow.md); `CONFIG_PX_SCRIPT_SLOTS` how many, 16 by
   default: a script that does not run takes no RAM). Off, the
   CMake files leave the sources out, the shared files' `#if CONFIG_PX_SCRIPTS` blocks drop their
@@ -381,7 +397,7 @@ fits every wiring of a board (not built: `main` uses the board's pins as they ar
 | `network` | the station and hotspot state machine of sections 9.1 and 9.2, up to 5 stored networks, the hotspot password, scan results, stored in the settings NVS. One task owns the driver and the state; commands are queued, readers get copies (`status()`). Files: `network.cpp` (the state, the task, start, modem sleep), `station.cpp` (scan, connect, retry, roam, the address timeout), `commands.cpp` (the saved networks), `api.cpp` (the calls of other tasks, the holds and the activity of section 9.2). mDNS: the device answers as `<device name>.local` and announces `_http._tcp`, in both apps |
 | `webserver` | captive portal DNS and redirect, the status API and the built-in page, the setup pages, login, Wi-Fi, hotspot, update, files, log and backup API, the time API (`register_time_routes`, registered by `main` only). Serves the web files from LittleFS, with a recovery page compiled in that works without the file system ([ui/web/web-recovery.md](ui/web/web-recovery.md)). `Config::add_routes` lets `main` register more routes (the LED, audio, MQTT and time API). Routes are made with `detail::route()` (the main firmware has WebSocket support, `CONFIG_HTTPD_WS_SUPPORT`, which adds fields to `httpd_uri_t`). The pages follow their state on one WebSocket per tab, `/api/live` (`live.cpp`, [ui/web/web-app.md](ui/web/web-app.md) section 4.1): a route file splits its GET into a `StateWriter` and registers it with `add_live_topic` (`px/webserver/http.hpp`, also the LED, preset, audio and MQTT APIs); the answer is pushed when it changes, up to 3 paths per tab, the login checked before the handshake and on every check, `{}` after 10 s without a frame; not in the recovery app (`"live": false` in `/api/status`). Sessions (`idle.cpp`, the server's `open_fn` and `close_fn`): every send and receive notes the time, a session silent for 30 s is closed (not a WebSocket, not a long response; TCP keep-alive finds a dead socket); every byte received is activity for modem sleep. Long responses (`files.zip`) run on a task of their own (`px/webserver/async.hpp`). 12 sessions, the oldest closed when a 13th comes (LRU); that needs a free lwIP socket, so sessions, the server's 3 sockets, the captive DNS (open only while the hotspot is on) and the device's own clients stay within `CONFIG_LWIP_MAX_SOCKETS` (24, a `static_assert` in `webserver.cpp`) |
 | `ota` | firmware and file system images from an upload, a tool or a URL download, app rollback ([ui/web/web-app.md](ui/web/web-app.md) section 5), restart into the recovery app and back, partition layout of section 9.5 |
-| `devconsole` | serial command line for development (`CONFIG_PX_DEV_CONSOLE`): Wi-Fi networks, hotspot (`hotspot open` as the button at boot), file system, memory, log level, light sensor, relay, motion sensor, audio, LEDs (palette, presets), the scripts (`script`, with `CONFIG_PX_SCRIPTS`), buttons (`input`), MQTT (`mqtt`, its settings without the password), lwIP's sockets (`sockets`), the stack of every task (`mem tasks`), restart, factory reset, a crash on purpose (`crash yes`) (`help` lists them); `wifi status` shows modem sleep (`modem:`) |
+| `devconsole` | serial command line for development, only in a `--dev` build (`CONFIG_PX_DEV_CONSOLE`, section 2): Wi-Fi networks, hotspot (`hotspot open` as the button at boot), file system, memory, log level, light sensor, relay, motion sensor, audio, LEDs (palette, presets), the scripts (`script`, with `CONFIG_PX_SCRIPTS`), buttons (`input`), MQTT (`mqtt`, its settings without the password), lwIP's sockets (`sockets`), the stack of every task (`mem tasks`), restart, factory reset, a crash on purpose (`crash yes`) (`help` lists them); `wifi status` shows modem sleep (`modem:`) |
 | `scripts` | the Glow scripts (`CONFIG_PX_SCRIPTS`, [glow.md](glow.md)): the files and slots, compiling (on a short task with an 8 KB stack, 5.5 KB measured for the deepest scripts, so the compiler's nesting does not weigh on the caller's), the programs for the render task, the backup's `scripts` section |
 | `logbuf` | the log in a ring buffer for the web UI's log page |
 | `relay` | relays on GPIOs: the LED power supply (section 9.6) |

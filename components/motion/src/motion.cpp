@@ -107,11 +107,13 @@ bool running()
     return g.timer != nullptr;
 }
 
+#if CONFIG_PX_DEV_CONSOLE
 bool occupied()
 {
     return g.occupied;
 }
 
+#endif
 bool detected()
 {
     return g.detected;
@@ -122,11 +124,13 @@ void set_hold_s(uint32_t seconds)
     g.hold_s = seconds < kMinHoldS ? kMinHoldS : seconds > kMaxHoldS ? kMaxHoldS : seconds;
 }
 
+#if CONFIG_PX_DEV_CONSOLE
 uint32_t hold_s()
 {
     return g.hold_s;
 }
 
+#endif
 uint32_t hold_left_s()
 {
     if (!g.detected || g.occupied) {
@@ -137,6 +141,7 @@ uint32_t hold_left_s()
     return left_us > 0 ? static_cast<uint32_t>(left_us / 1000000 + 1) : 1;
 }
 
+#if CONFIG_PX_DEV_CONSOLE
 int gpio()
 {
     return g.timer != nullptr ? g.gpio : -1;
@@ -146,5 +151,6 @@ bool active_high()
 {
     return g.active_high;
 }
+#endif
 
 } // namespace px::motion

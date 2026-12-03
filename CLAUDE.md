@@ -10,6 +10,10 @@
   The shell state does not persist between tool calls, so every call starts with the `.` line.
 - Boards and ports: see README.md ("Supported hardware", "Flash") and docs/TODO.md. Flash the board
   under test after a change.
+- **The serial console is for tests only.** A normal build has no console and none of its test
+  hooks (`CONFIG_PX_DEV_CONSOLE`, off by default). Tests that use the console flash
+  `python tools/build.py <board> --dev -p COMx flash`; when they are done, flash the normal build
+  (without `--dev`) again, so nothing of it stays on the board.
 - **Serial ports: never a plain `serial.Serial("COMx", ...)`.** That asserts DTR and RTS, which the
   boards' auto-reset circuit (and the S3's and C3's own USB port) turn into a reset, losing the
   live state (the modem sleep countdown, the LED state, the console log). Every ad-hoc script opens

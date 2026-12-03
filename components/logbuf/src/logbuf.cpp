@@ -258,6 +258,7 @@ void set_debug(bool on)
     }
 }
 
+#if CONFIG_PX_DEV_CONSOLE
 void set_console_level(esp_log_level_t level, esp_log_level_t lvgl_level)
 {
     g_console = level;
@@ -265,6 +266,7 @@ void set_console_level(esp_log_level_t level, esp_log_level_t lvgl_level)
     apply();
 }
 
+#endif
 size_t capacity()
 {
     return g_capacity;

@@ -28,6 +28,7 @@ esp_err_t show(const uint8_t *, uint32_t)
     return ESP_ERR_NOT_SUPPORTED;
 }
 
+#if CONFIG_PX_DEV_CONSOLE
 uint32_t encoder_max_us()
 {
     return 0;
@@ -38,6 +39,7 @@ std::expected<uint32_t, esp_err_t> encoder_test()
     return std::unexpected(ESP_ERR_NOT_SUPPORTED);
 }
 
+#endif
 } // namespace px::output::detail::parallel
 
 #endif

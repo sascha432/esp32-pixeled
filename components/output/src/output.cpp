@@ -94,6 +94,7 @@ Driver driver()
     return g_driver;
 }
 
+#if CONFIG_PX_DEV_CONSOLE
 size_t lane_count()
 {
     return g_count;
@@ -104,6 +105,7 @@ const Lane &lane(size_t index)
     return g_lanes[index];
 }
 
+#endif
 size_t pixel_count()
 {
     size_t total = 0;
@@ -113,6 +115,7 @@ size_t pixel_count()
     return total;
 }
 
+#if CONFIG_PX_DEV_CONSOLE
 uint32_t encoder_max_us()
 {
     return g_count > 0 && g_driver == Driver::Parallel ? detail::parallel::encoder_max_us() : 0;
@@ -129,6 +132,7 @@ std::expected<uint32_t, esp_err_t> encoder_test()
     return detail::parallel::encoder_test();
 }
 
+#endif
 esp_err_t show(const uint8_t *rgb, size_t length, uint32_t timeout_ms)
 {
     ESP_RETURN_ON_FALSE(g_count > 0, ESP_ERR_INVALID_STATE, kTag, "not started");

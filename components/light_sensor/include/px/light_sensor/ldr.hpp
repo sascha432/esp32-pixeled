@@ -17,6 +17,7 @@
 #include <cstddef>
 
 #include "esp_err.h"
+#include "sdkconfig.h"
 
 namespace px::light_sensor::ldr {
 
@@ -34,13 +35,17 @@ esp_err_t start(int gpio);
 // whether the LDR is the active light source
 bool active();
 
+// the calibration of a new board, with the console's `light`
+#if CONFIG_PX_DEV_CONSOLE
 // The average of the last second: the pin voltage and the LDR's resistance. False before the
 // first average.
 bool reading(float &millivolts, float &ohms);
+#endif
 
 // calibrated lux; with fewer than two points the table is partly the default curve
 bool lux(float &out);
 
+#if CONFIG_PX_DEV_CONSOLE
 // lux of the default curve, for comparing it with the points
 bool default_lux(float &out);
 
@@ -54,6 +59,7 @@ esp_err_t add_point(float ohms, float reference_lux);
 
 // back to the default curve (stored)
 esp_err_t clear_points();
+#endif
 
 // copies the points sorted by resistance, returns how many there are
 size_t points(Point *out, size_t max);

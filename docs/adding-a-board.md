@@ -43,7 +43,9 @@ update for another board is refused by it.
    the hardware.
 3. First setup over the open hotspot (README, "First setup"), then `python tools/test_web.py
    <address>`.
-4. Console: `relay` switches the LED supply, `motion` shows the sensor, `light` the light sensor.
+4. Console, in a development build (`python tools/build.py <name> --dev -p COMx flash`): `relay`
+   switches the LED supply, `motion` shows the sensor, `light` the light sensor and its
+   calibration. Flash the normal build again afterwards.
 5. The LED lanes: test pattern per lane (with the LED engine, phase 3 in [TODO.md](TODO.md)).
 6. [boards.md](boards.md) describes the board with its GPIOs (a section of its own, a row in the
    table); README ("Supported hardware") and [architecture.md](architecture.md) section 8 list it.

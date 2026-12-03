@@ -9,6 +9,7 @@
 #include <new>
 #include <type_traits>
 
+#include "sdkconfig.h"
 #include "../shared.hpp"
 #include "compiler.hpp"
 #include "machine.hpp"
@@ -336,7 +337,8 @@ bool check_instruction(const Header &h, const Ins &in, Stream stream, Range rang
     }
 }
 
-// a 16.16 number as text: 1.5, -0.25
+#if CONFIG_PX_DEV_CONSOLE
+// a 16.16 number as text: 1.5, -0.25 (the disassembler)
 void format_fix(char *out, size_t size, Fix v)
 {
     const bool negative = v < 0;
@@ -346,6 +348,7 @@ void format_fix(char *out, size_t size, Fix v)
     std::snprintf(out, size, "%s%u.%04u", negative ? "-" : "", static_cast<unsigned>(whole),
                   static_cast<unsigned>(fraction % 10000u));
 }
+#endif
 
 } // namespace
 
@@ -553,6 +556,7 @@ uint8_t param_slider(const Param &param, int32_t value)
     return static_cast<uint8_t>(s < 0 ? 0 : (s > 255 ? 255 : s));
 }
 
+#if CONFIG_PX_DEV_CONSOLE
 void disassemble(const Program &program, void (*line)(const char *text, void *context), void *context)
 {
     const Header &h = header_of(program);
@@ -603,5 +607,6 @@ void disassemble(const Program &program, void (*line)(const char *text, void *co
         }
     }
 }
+#endif
 
 } // namespace px::effects::glow
