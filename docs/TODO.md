@@ -6,6 +6,19 @@ outputs with their DMA ring; phase 6 has the microphone, WARLS and WLED audio sy
 4 has 13 animations, the crossfade, palettes and presets; phase 7 the buttons and the encoder;
 phase 8 the live preview and the overlay ([leds.md](leds.md) section 11).
 
+State 2026-12-07: three fixes from hassctrl. The web UI's routes have a handle each (a page left
+while it waits draws nothing and follows nothing); the 32 sound bands have FFT bins of their own
+(bands 0 to 15 a bin each, the beat on the same bins 1 and 2 as before); `tools/build.py` drops
+MSYSTEM (idf.py built nothing from a PowerShell started in Git Bash: shown with `idf.py
+--version`, then the board's build from that shell built). The 32-bit time rule written down in
+architecture.md section 11, the code checked. On the WLED controller (COM4, 192.168.0.223, normal
+build, flashed main firmware and web image): the new `tools/test_web_ui.py` failed 3 of 17 against
+the old web UI (an overtaken route drew Status over Time, System and Control drew over Hotspot,
+Control's paths stayed followed; on the first page change after opening, Control drew over
+Wi-Fi) and passes 25 of 25 against the new one (every page of the menu, 13); `tools/test_web.py`
+73 of 73; host tests 128 of 128. Not checked: what else was connected to the board (the console
+is only in a `--dev` build); the new bands with music (open point in phase 6).
+
 State 2026-12-03: four open points built and tried on a board. A preset of a script keeps its
 sliders (presets.bin version 2, version 1 read; the backup's `p0` to `p7`); the shown script's
 sliders are Home Assistant numbers `slider1` to `slider8`; Control's controls and the Overlay card
@@ -509,6 +522,9 @@ bytes). Not tried: the factory reset path (it erases the test board's settings).
   strength per animation built 2026-10-21: the Microphone card and the strength slider work in
   the browser (approved 2026-10-21). Attack and release per animation built 2026-10-21; the LEDs
   page and Home Assistant list "Spectrum" only with a source.
+* Bands with bins of their own (2026-12-07, leds.md section 6.1): host tested (a sine in bin k
+  lights band k - 1, none shared). Open: Spectrum and Fire with music on a board with a
+  microphone, the low bars apart now; the beat with the threshold as set (its bins stayed).
 * The microphone on the S3 and the C chips (I2S0 there, the LEDs use LCD_CAM, RMT or PARLIO).
 * UDP spectrum built 2026-10-21: WARLS and WLED audio sync, tried with `tools/audio_send.py`
   (the bands arrive). Open: LedFx or a WLED device as the sender. The animations after WLED's ran

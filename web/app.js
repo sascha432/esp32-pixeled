@@ -70,7 +70,7 @@ async function busy(button, action) {
 // recovery app has no live socket (`"live": false` in /api/status): when one does not open and the
 // device says so, live() asks with the GETs every 3 s instead (a tick skipped while the last waits
 // or the tab is hidden). A device that restarts says nothing: the socket keeps trying.
-const liveState = { socket: null, follows: new Map(), retry: 1000, timer: null, polling: false, poll: null, seen: 0, queued: false, epoch: 0 };
+const liveState = { socket: null, follows: new Map(), retry: 1000, timer: null, polling: false, poll: null, seen: 0, queued: false };
 
 // The device sends at least `{}` every 10 s; a socket silent for 25 s died without a close (the
 // device restarted, the laptop slept) and is opened again.
@@ -160,14 +160,27 @@ document.addEventListener("visibilitychange", () => {
   else if (!document.hidden) liveConnect();
 });
 
-// Puts the page in and returns its handle: `page.live(path, onData)` follows a GET for this page
-// only. A view that was left while it still loaded its data (its awaits) would otherwise register
-// its paths after the next page's and crowd them out (the device takes the first 3).
 function render(html) {
   $("#page").innerHTML = html;
   window.scrollTo(0, 0);
-  const epoch = ++liveState.epoch;
-  return { live: (path, onData) => { if (epoch === liveState.epoch) live(path, onData); } };
+}
+
+// Every route() is a page of its own; its view draws and follows through the page's handle:
+// `page.render(html)`, `page.live(path, onData)`. Both do nothing once the next route started, and a
+// view that waited (for leds.js, its data) asks `page.current()` before it goes on. A route or view
+// left while it still waited would otherwise draw over the next page, and register its paths after
+// the next page's and crowd them out (the device takes the first 3). tools/test_web_ui.py holds
+// such a wait.
+let pageEpoch = 0;
+
+function newPage() {
+  const epoch = ++pageEpoch;
+  const current = () => epoch === pageEpoch;
+  return {
+    current,
+    render: (html) => { if (current()) render(html); },
+    live: (path, onData) => { if (current()) live(path, onData); },
+  };
 }
 
 const duration = (s) =>
@@ -291,6 +304,7 @@ function showHeader(s) {
 
 async function route() {
   const name = location.hash.replace(/^#\/?/, "") || "leds";
+  const page = newPage();
   liveStop();
   // a wide page (the LED layout) uses the whole width, every other page one column
   $("#page").classList.toggle("app-wide", widePages.includes(name));
@@ -298,26 +312,28 @@ async function route() {
   try {
     session = await api("/api/session");
   } catch (e) {
-    render(`<div class="alert alert-warning">The device does not answer. ${esc(e.message)}</div>`);
+    page.render(`<div class="alert alert-warning">The device does not answer. ${esc(e.message)}</div>`);
     return;
   }
-  if (session.setup) return setupRoute(name);
-  if (!session.logged_in) return loginPage();
-  if (name === "setup-done") return setupDone();
+  // a route overtaken while it asked draws nothing
+  if (!page.current()) return;
+  if (session.setup) return setupRoute(name, page);
+  if (!session.logged_in) return loginPage(page);
+  if (name === "setup-done") return setupDone(page);
   frame(true);
   for (const link of document.querySelectorAll("#menu-pages a, #tabbar a")) {
     link.classList.toggle("active", link.dataset.page === name);
   }
   openSheet(false);
   updateHeader().catch(() => {});
-  await (views[name] || views.status)();
+  await (views[name] || views.status)(page);
 }
 
 // -------------------------------------------------------------------------------------- setup
 
-function setupRoute(name) {
+function setupRoute(name, page) {
   frame(false, name === "setup-login" ? "2 / 3" : "1 / 3");
-  return name === "setup-login" ? setupLogin() : setupWifi();
+  return name === "setup-login" ? setupLogin(page) : setupWifi(page);
 }
 
 function networkPicker(scan, saved) {
@@ -371,11 +387,12 @@ async function scanNetworks() {
   return api("/api/wifi");
 }
 
-async function setupWifi() {
-  render(`<h1>Choose your Wi-Fi</h1><div class="card"><div class="card-body" id="setup-wifi">
+async function setupWifi(page) {
+  page.render(`<h1>Choose your Wi-Fi</h1><div class="card"><div class="card-body" id="setup-wifi">
     <p class="text-body-secondary">Searching for networks ...</p></div></div>`);
   let w = await api("/api/wifi");
   if (w.scan.length === 0) w = await scanNetworks();
+  if (!page.current()) return;
   const draw = () => {
     $("#setup-wifi").innerHTML = `
       ${w.saved.length ? `<p>Saved: ${w.saved.map((n) => esc(n.ssid)).join(", ")}. You can add another one or go on.</p>` : ""}
@@ -399,8 +416,8 @@ async function setupWifi() {
   draw();
 }
 
-function setupLogin() {
-  render(`<h1>Web UI login</h1><div class="card"><div class="card-body">
+function setupLogin(page) {
+  page.render(`<h1>Web UI login</h1><div class="card"><div class="card-body">
     <p class="text-body-secondary">The login protects these pages. It is kept on the device.</p>
     <label class="form-label" for="new-user">Username</label>
     <input id="new-user" class="form-control mb-3" value="admin" autocomplete="username" maxlength="32">
@@ -419,9 +436,9 @@ function setupLogin() {
   });
 }
 
-async function setupDone() {
+async function setupDone(page) {
   frame(false, "3 / 3");
-  const page = render(`<h1>Done</h1><div class="card"><div class="card-body" id="done">Checking the Wi-Fi ...</div></div>`);
+  page.render(`<h1>Done</h1><div class="card"><div class="card-body" id="done">Checking the Wi-Fi ...</div></div>`);
   const draw = (s) => {
     const w = s.wifi;
     const box = $("#done");
@@ -450,9 +467,9 @@ async function setupDone() {
 
 // -------------------------------------------------------------------------------------- login
 
-function loginPage() {
+function loginPage(page) {
   frame(false);
-  render(`<h1>Log in</h1><div class="card"><div class="card-body"><form id="login-form">
+  page.render(`<h1>Log in</h1><div class="card"><div class="card-body"><form id="login-form">
     <label class="form-label" for="user">Username</label>
     <input id="user" class="form-control mb-3" autocomplete="username" required>
     <label class="form-label" for="password">Password</label>
@@ -478,8 +495,8 @@ function loginPage() {
 const facts = (rows) => `<dl class="facts">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join("")}</dl>`;
 const card = (title, body) => `<div class="card"><div class="card-body"><h2 class="h6 card-title">${esc(title)}</h2>${body}</div></div>`;
 
-function notInRecovery(title) {
-  render(`<h1>${esc(title)}</h1>${card(title, '<p class="text-body-secondary mb-0">The recovery app drives no LEDs. Start the firmware (System).</p>')}`);
+function notInRecovery(page, title) {
+  page.render(`<h1>${esc(title)}</h1>${card(title, '<p class="text-body-secondary mb-0">The recovery app drives no LEDs. Start the firmware (System).</p>')}`);
 }
 
 // A script loaded once, on the first visit of the page that needs it.
@@ -498,33 +515,39 @@ function loadScriptNow(src) {
 }
 
 // The LED pages are in leds.js, loaded with the first visit (the setup on a phone stays small).
-async function ledPage(view, title) {
+// Nothing is drawn before both waits: a page left meanwhile neither draws nor goes to Status.
+async function ledPage(page, view, title) {
   await loadScript("leds.js");
-  if ((await api("/api/update")).app === "recovery") {
+  const app = (await api("/api/update")).app;
+  if (!page.current()) return;
+  if (app === "recovery") {
     // the first page (and the device name's link) is Control: the recovery app starts on Status
     if (view === "leds") return location.replace("#/status");
-    return notInRecovery(title);
+    return notInRecovery(page, title);
   }
-  await window.pxLeds[view]();
+  await window.pxLeds[view](page);
 }
 
 const views = {
-  leds: () => ledPage("leds", "Control"),
-  sound: () => ledPage("sound", "Sound"),
-  "led-settings": () => ledPage("ledSettings", "LED settings"),
-  layout: () => ledPage("layout", "Layout"),
-  buttons: () => ledPage("buttons", "Buttons"),
+  leds: (page) => ledPage(page, "leds", "Control"),
+  sound: (page) => ledPage(page, "sound", "Sound"),
+  "led-settings": (page) => ledPage(page, "ledSettings", "LED settings"),
+  layout: (page) => ledPage(page, "layout", "Layout"),
+  buttons: (page) => ledPage(page, "buttons", "Buttons"),
 // #if CONFIG_PX_SCRIPTS
   // the editor of the scripts (scripts.js, with leds.js' preview)
-  async scripts() {
+  async scripts(page) {
     await loadScript("leds.js");
-    if ((await api("/api/update")).app === "recovery") return notInRecovery("Scripts");
+    const app = (await api("/api/update")).app;
+    if (!page.current()) return;
+    if (app === "recovery") return notInRecovery(page, "Scripts");
     await loadScript("scripts.js");
-    await window.pxScripts.page();
+    if (!page.current()) return;
+    await window.pxScripts.page(page);
   },
 // #endif
-  async status() {
-    const page = render(`<h1>Status</h1><div id="status-cards">Loading ...</div>`);
+  async status(page) {
+    page.render(`<h1>Status</h1><div id="status-cards">Loading ...</div>`);
     const draw = (s) => {
       showHeader(s);
       const w = s.wifi, h = s.hotspot, d = s.device;
@@ -550,12 +573,13 @@ const views = {
     page.live("/api/status", draw);
   },
 
-  async wifi() {
-    const page = render(`<h1>Wi-Fi</h1><div id="wifi-saved">Loading ...</div>
+  async wifi(page) {
+    page.render(`<h1>Wi-Fi</h1><div id="wifi-saved">Loading ...</div>
       <div class="card"><div class="card-body"><h2 class="h6 card-title d-flex">Add a network
         <button id="rescan" class="btn btn-sm btn-outline-secondary ms-auto" type="button">Scan</button></h2>
         <div id="wifi-add"></div></div></div>`);
     let w = await api("/api/wifi");
+    if (!page.current()) return;
     // a saved network's password is being typed in its row
     let editing = false;
     const drawSaved = () => {
@@ -664,8 +688,8 @@ const views = {
     });
   },
 
-  async hotspot() {
-    const page = render(`<h1>Hotspot</h1><div id="hotspot">Loading ...</div>`);
+  async hotspot(page) {
+    page.render(`<h1>Hotspot</h1><div id="hotspot">Loading ...</div>`);
     const draw = (h) => {
       const box = $("#hotspot");
       if (!box || box.contains(document.activeElement)) return;
@@ -693,6 +717,7 @@ const views = {
     };
     // a push that came while a control had the focus is drawn when the focus leaves
     let latest = await api("/api/hotspot");
+    if (!page.current()) return;
     draw(latest);
     page.live("/api/hotspot", (h) => draw((latest = h)));
     $("#hotspot").addEventListener("focusout", (event) => {
@@ -701,16 +726,17 @@ const views = {
   },
 
   // MQTT and Home Assistant discovery (docs/ui/web/web-app.md section 4)
-  async mqtt() {
-    const page = render(`<h1>MQTT</h1><div id="mqtt-status">Loading ...</div><div id="mqtt-form"></div>`);
+  async mqtt(page) {
+    page.render(`<h1>MQTT</h1><div id="mqtt-status">Loading ...</div><div id="mqtt-form"></div>`);
     let m;
     try {
       m = await api("/api/mqtt");
     } catch (e) {
       if (e.status !== 404) throw e;
-      render(`<h1>MQTT</h1>${card("MQTT", '<p class="text-body-secondary mb-0">Not in the recovery app. Start the firmware (System).</p>')}`);
+      page.render(`<h1>MQTT</h1>${card("MQTT", '<p class="text-body-secondary mb-0">Not in the recovery app. Start the firmware (System).</p>')}`);
       return;
     }
+    if (!page.current()) return;
     const states = { off: ["off", "secondary"], connecting: ["connecting", "info"], connected: ["connected", "success"],
       disconnected: ["disconnected", "warning"] };
     const drawStatus = () => {
@@ -773,16 +799,17 @@ const views = {
   },
 
   // the clock: time zone and SNTP servers (docs/ui/web/web-app.md section 4)
-  async time() {
-    const page = render(`<h1>Time</h1><div id="time-status">Loading ...</div><div id="time-form"></div>`);
+  async time(page) {
+    page.render(`<h1>Time</h1><div id="time-status">Loading ...</div><div id="time-form"></div>`);
     let t, zones;
     try {
       [t, zones] = await Promise.all([api("/api/time"), api("/api/time/zones")]);
     } catch (e) {
       if (e.status !== 404) throw e;
-      render(`<h1>Time</h1>${card("Time", '<p class="text-body-secondary mb-0">Not in the recovery app. Start the firmware (System).</p>')}`);
+      page.render(`<h1>Time</h1>${card("Time", '<p class="text-body-secondary mb-0">Not in the recovery app. Start the firmware (System).</p>')}`);
       return;
     }
+    if (!page.current()) return;
     const drawStatus = () => {
       const ago = t.last_sync ? duration(Math.max(0, t.now - t.last_sync)) + " ago" : "not yet";
       $("#time-status").innerHTML = card("Clock", facts([
@@ -847,8 +874,8 @@ const views = {
     };
     page.live("/api/time", (state) => { t = state; drawStatus(); });
   },
-  async logs() {
-    render(`<h1>Logs</h1><div class="card"><div class="card-body">
+  async logs(page) {
+    page.render(`<h1>Logs</h1><div class="card"><div class="card-body">
       <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
         <span id="log-count" class="small text-body-secondary"></span>
         <select id="log-filter" class="form-select form-select-sm w-auto" aria-label="Show">
@@ -899,26 +926,27 @@ const views = {
       const [settings, response] = await Promise.all([api("/api/log"), fetch("/api/log.txt", { cache: "no-store" })]);
       if (response.status === 401) return go("login");
       if (!response.ok) throw new Error(`the log could not be loaded (${response.status})`);
-      $("#log-debug").checked = settings.debug;
       // `<unix time or 0> <level> (<ms since the start>) <tag>: <message>`
       entries = (await response.text()).split("\n").map((line) => {
         const m = /^(\d+) ([EWIDV]) \((\d+)\) ([^:]*): ?(.*)$/.exec(line);
         return m && { unix: Number(m[1]), level: m[2], ms: Number(m[3]), tag: m[4], text: m[5] };
       }).filter(Boolean);
+      if (!page.current()) return;
+      $("#log-debug").checked = settings.debug;
       draw();
     };
     // the border right of the box drags the page's width, kept in this browser; a double-click goes
     // back to the 800 px column. The page stays centered: it grows by twice the drag.
-    const page = $("#page"), grip = $("#log-grip");
-    const size = (w) => { page.style.maxWidth = w ? `${Math.max(480, w)}px` : ""; };
+    const column = $("#page"), grip = $("#log-grip");
+    const size = (w) => { column.style.maxWidth = w ? `${Math.max(480, w)}px` : ""; };
     size(Number(localStorage.getItem("logWidth")) || 0);
     grip.onpointerdown = (e) => {
-      const x0 = e.clientX, w0 = page.offsetWidth;
+      const x0 = e.clientX, w0 = column.offsetWidth;
       grip.setPointerCapture(e.pointerId);
       grip.onpointermove = (m) => size(w0 + 2 * (m.clientX - x0));
       grip.onpointerup = grip.onpointercancel = () => {
         grip.onpointermove = null;
-        localStorage.setItem("logWidth", page.offsetWidth);
+        localStorage.setItem("logWidth", column.offsetWidth);
       };
     };
     grip.ondblclick = () => { size(0); localStorage.removeItem("logWidth"); };
@@ -945,8 +973,9 @@ const views = {
     await load();
   },
 
-  async system() {
+  async system(page) {
     const [s, u] = await Promise.all([api("/api/status"), api("/api/update")]);
+    if (!page.current()) return;
     // the recovery app has no backup (its /api/backup answers 404)
     const recovery = u.app === "recovery";
     // the presets part holds the scripts too
@@ -954,7 +983,7 @@ const views = {
 // #if CONFIG_PX_SCRIPTS
     presetsPart = "Presets and scripts";
 // #endif
-    render(`<h1>System</h1>` +
+    page.render(`<h1>System</h1>` +
       card("Device", facts([
         ["Firmware", esc(s.device.firmware)], ["Built", esc(s.device.built)], ["Uptime", duration(s.device.uptime_s)],
         ["Free memory", `${s.device.heap_internal_kb} KB internal, ${s.device.heap_psram_kb} KB PSRAM`],

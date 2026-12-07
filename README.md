@@ -71,7 +71,8 @@ Built:
   off, animation, preset, brightness, restart, hotspot); the encoder dims with acceleration.
 * Motion auto off: LEDs off N minutes after the sensor clears, back on with the next motion (also
   after a restart).
-* I2S microphone (INMP441) on the ESP32: 32 bands, loudness and beat with an automatic gain;
+* I2S microphone (INMP441) on the ESP32: 32 bands (no two on the same FFT bin), loudness and beat
+  with an automatic gain;
   settings for gain, automatic gain, silence level, range and beat threshold with a live view
   of the bands; animation "Spectrum" (a rainbow bar per band, only listed with a sound source);
   console `audio`.
@@ -111,7 +112,8 @@ Every board and variant with its GPIOs, including the clones AI-S3, AI-C3 and C6
 Open a PowerShell prepared with the ESP-IDF activation script of EIM, then use the build script.
 It keeps one build directory per board and application (`build/<board>/<app>`). In a plain shell
 every tool fails with "IDF_PATH is not set"; the activation line goes first in every PowerShell
-call (also for `tools/build_fs.py` and `tools/update.py`).
+call (also for `tools/build_fs.py` and `tools/update.py`). A PowerShell started from Git Bash
+works too: `build.py` drops the MSYSTEM it inherits, with which idf.py builds nothing.
 
 ```powershell
 . C:\Espressif\tools\Microsoft.v6.1.PowerShell_profile.ps1
@@ -189,4 +191,5 @@ A file system image replaces every file, the presets too, so `update.py` takes o
 `--fresh`; `tools/build_fs.py <board> --device <address>` keeps them. The password is asked for, or
 taken from `PX_PASSWORD`. `python tools/test_web.py 192.168.0.206` checks the web server of a
 running device (login, refusals, load, a stalled client, idle sessions, the live socket, a download
-next to the API); it changes nothing on the device.
+next to the API); `python tools/test_web_ui.py 192.168.0.206` the web app in headless Edge (every
+page, a page left while it loads). Both change nothing on the device.

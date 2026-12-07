@@ -1,7 +1,8 @@
 // The Scripts page of the web UI (docs/ui/web/web-app.md section 4, docs/glow.md): animations in
 // Glow, written here and compiled on the device. Loaded by app.js with the page (only in a firmware
-// with CONFIG_PX_SCRIPTS); uses app.js' helpers (api, render, card, esc, busy, toast) and leds.js'
-// preview. The page parses nothing: the device compiles and says where a script is wrong.
+// with CONFIG_PX_SCRIPTS); uses app.js' helpers (api, card, esc, busy, toast), its route's handle
+// (page.render, page.live, page.current) and leds.js' preview. The page parses nothing: the device
+// compiles and says where a script is wrong.
 "use strict";
 
 window.pxScripts = (() => {
@@ -56,13 +57,14 @@ window.pxScripts = (() => {
     .script-text { flex: 1; border: 0; padding: .5rem; resize: none; outline: none; white-space: pre; overflow: auto;
       tab-size: 2; color: inherit; background: transparent; font: .85rem/1.45 var(--bs-font-monospace); }`;
 
-  async function page() {
+  async function page(view) {
     if (!$("#script-style")) document.head.insertAdjacentHTML("beforeend", `<style id="script-style">${style}</style>`);
-    const view = render(`<h1>Scripts</h1>
+    view.render(`<h1>Scripts</h1>
       <div id="scripts-live"></div><div id="scripts-editor"></div><div id="scripts-sliders"></div>
       <div id="scripts-list">Loading ...</div><div id="scripts-help"></div>`);
     let list = await api("/api/scripts");
     let leds = await api("/api/leds");
+    if (!view.current()) return;
     // what the editor holds: the slug it was loaded from or saved as ("" new) and its text then
     let open = { slug: "", text: empty };
     window.pxLeds.preview("#scripts-live");

@@ -18,8 +18,8 @@ constexpr float kFullScale = static_cast<float>(kFftSize) / 4.0f;
 constexpr float kReleaseDb = 0.07f;
 // the bars fall this share of their height per block
 constexpr float kFall = 0.12f;
-// the bass bands of the beat
-constexpr size_t kBassBands = 4;
+// the bass bands of the beat: bins 1 and 2 (43 and 86 Hz), the kick drum
+constexpr size_t kBassBands = 2;
 // at most one beat in this many blocks (140 ms)
 constexpr uint32_t kBeatBlocks = 6;
 
@@ -77,15 +77,20 @@ Analyzer::Analyzer()
     for (size_t i = 0; i < kFftSize; i++) {
         _window[i] = 0.5f - 0.5f * std::cos(2.0f * kPi * static_cast<float>(i) / static_cast<float>(kFftSize - 1));
     }
-    // the bins of each band: log-spaced edges, at least one bin, never the DC bin
+    // The bins of each band: those whose middle lies in its log-spaced range, never the DC bin, no
+    // bin in two bands. The low bands are narrower than a bin (43 Hz) and would show the same one:
+    // each takes the next bin of its own instead (bands 0 to 15: bins 1 to 16, up to 689 Hz), until
+    // the ranges are wider than a bin.
     const float bin_hz = static_cast<float>(kSampleRate) / static_cast<float>(kFftSize);
+    uint16_t first = 1;
     for (size_t b = 0; b < effects::kBands; b++) {
-        const float low = kLowHz * std::pow(kHighHz / kLowHz, static_cast<float>(b) / effects::kBands);
         const float high = kLowHz * std::pow(kHighHz / kLowHz, static_cast<float>(b + 1) / effects::kBands);
-        const auto first = static_cast<uint16_t>(low / bin_hz + 0.5f);
-        const auto last = static_cast<uint16_t>(high / bin_hz + 0.5f);
-        _low[b] = first < 1 ? 1 : first;
-        _high[b] = last < _low[b] ? _low[b] : last;
+        // the first bin past the band
+        const auto end = static_cast<uint16_t>(std::ceil(high / bin_hz));
+        const auto last = static_cast<uint16_t>(end > first ? end - 1 : first);
+        _low[b] = first;
+        _high[b] = static_cast<uint16_t>(last < kFftSize / 2 ? last : kFftSize / 2 - 1);
+        first = static_cast<uint16_t>(_high[b] + 1);
     }
 }
 

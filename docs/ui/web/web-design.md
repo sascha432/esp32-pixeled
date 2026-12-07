@@ -124,15 +124,15 @@ The menu is one list of entries (`menuGroups` in `app.js`), drawn two ways by `a
 1. an entry in its group of `menuGroups` (route name, menu text, the rail's short text, the
    feature it needs if any) and its icon in `navIcons`; a page for the phone's tab bar also in
    `tabPages` (four at most, More is the fifth);
-2. a function in `views` that calls `render()` with the title and a placeholder, loads its data
-   with `api()` and fills it in.
+2. a function in `views` that gets its route's handle `page`, calls `page.render()` with the
+   title and a placeholder, loads its data with `api()`, asks `page.current()` and fills it in.
 
 Helpers of `app.js`:
 
 | Helper | What it does |
 | --- | --- |
 | `api(path, form)` | GET, or POST with an object (form encoded) or a `FormData` (files); JSON answers; a 401 leads to the login; an error answer throws with the device's `error` text |
-| `render(html)` | puts the page into `#page` and scrolls to the top; returns the page's handle, whose `live(path, onData)` follows a GET for this page only (a view left while it loads does not follow after the next page) |
+| `page` | the handle of a route (`newPage()` in `route()`), passed to its view: `page.render(html)` puts the page into `#page` and scrolls to the top, `page.live()` below; both do nothing once the next route started. `page.current()` says whether the route is still the shown one: a view asks it after a wait before it touches the page (web-app.md section 4.1) |
 | `card(title, body)` | a Bootstrap card with a small title (`h2.h6`) |
 | `facts(rows)` | a two-column list of names and values (`dl.facts`) |
 | `busy(button, action)` | disables the button while `action` runs; an error becomes a red toast |
@@ -141,7 +141,7 @@ Helpers of `app.js`:
 | `esc(value)` | escapes a text for HTML |
 | `go(name)` | goes to a page |
 | `loadScript(src)` | loads a script once, for pages that the setup does not need (`leds.js`) |
-| `ledPage(view, title)` | a page of `leds.js`: loads it, says "not in the recovery app" there, calls `pxLeds[view]` |
+| `ledPage(page, view, title)` | a page of `leds.js`: loads it, says "not in the recovery app" there, calls `pxLeds[view](page)`; nothing once the page was left meanwhile |
 
 Patterns:
 

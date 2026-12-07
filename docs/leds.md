@@ -264,7 +264,11 @@ All sources fill the same **audio frame**: loudness left and right, 32 bands, be
   512 samples (23 ms, 43 a second):
   * a Hann window and a 512-point FFT (own radix-2 code, single precision);
   * 32 bands log-spaced from 50 Hz to 10 kHz, each the loudest bin of its range in dB, plus the
-    gain (setting, -20 to 40 dB, default 0);
+    gain (setting, -20 to 40 dB, default 0). A bin is 43 Hz wide, the low bands are narrower: no
+    two bands share a bin (2026-12-07; before, bands 2 and 3 were the same bin and the low bars
+    moved together). A bin belongs to the band its middle lies in; a band without one takes the
+    next bin of its own, so bands 0 to 15 are bins 1 to 16 (43 to 689 Hz) and bands 16 to 31 the
+    log-spaced ranges up to 10 kHz;
   * an automatic gain (setting, default on): the reference follows the loudest band up at once
     and falls 3 dB a second; the range below it (setting, 10 to 80 dB, default 40) is 0..255, so
     quiet and loud music both fill the bars. Off: the reference is full scale (0 dB), the gain
@@ -272,7 +276,8 @@ All sources fill the same **audio frame**: loudness left and right, 32 bands, be
   * silence below the silence level (setting, -90 to -20 dB, default -62; a quiet room reads
     -65 to -75 dB, the gain added): the bars fall to 0;
   * the bars rise at once and fall by 12 % of full height per block;
-  * a beat when the bass (bands 0 to 3) is the beat threshold (setting, 1.2 to 3.0 times,
+  * a beat when the bass (bands 0 and 1: bins 1 and 2, 43 and 86 Hz, the kick drum; the same
+    bins as bands 0 to 3 before 2026-12-07) is the beat threshold (setting, 1.2 to 3.0 times,
     default 1.6) of its average, at most one in 140 ms;
   * the loudness from the block's RMS on the same scale.
 

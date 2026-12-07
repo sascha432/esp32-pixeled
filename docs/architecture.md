@@ -44,7 +44,9 @@ schedules, Ethernet, IR remotes, the ESP32-P4, clocked LEDs (APA102), RGBW
   ESP-IDF releases.
 * ESP-IDF **6.1**, installed with the ESP-IDF Installation Manager (EIM): the source in
   `C:\esp\v6.1\esp-idf`, the tools in `C:\Espressif\tools`. A terminal is prepared with EIM's
-  activation script `C:\Espressif\tools\Microsoft.v6.1.PowerShell_profile.ps1`.
+  activation script `C:\Espressif\tools\Microsoft.v6.1.PowerShell_profile.ps1`. A PowerShell
+  started from Git Bash inherits MSYSTEM; idf.py then only warns "MSys/Mingw is no longer
+  supported" and exits 0 without building, so `tools/build.py` drops it (2026-12-07).
 * Dependencies come from the Espressif component registry, declared in each component's
   `idf_component.yml`, locked in `dependencies.lock` (committed).
 * One build directory per board and application (`build/<board>/<app>`). Board selection is a
@@ -555,5 +557,12 @@ esp32-pixeled/
   analysis stay internal (every frame). The console command `mem` shows what is free. `mem tasks` lists every task's stack, its peak use and where it
   lives; it needs `CONFIG_FREERTOS_USE_TRACE_FACILITY=y` (off in the builds: set it in a variant's
   `sdkconfig.defaults` or with menuconfig for a measurement).
+* Time stamps: 32-bit milliseconds (`xTaskGetTickCount()` at 1000 Hz, the animations' `ms`, the
+  buttons' and the beat's stamps cut from `esp_timer_get_time()`) wrap after 49.7 days. They are
+  compared only as differences (`ms - last_ms`, a deadline as a signed difference:
+  `network::reached()`, the hotspot's countdown); a stamp that can grow that old is held at a cap
+  (the network's activity stamp for the modem sleep: its signed difference would turn negative
+  after 24.9 days). What may run longer takes `esp_timer_get_time()` (64-bit: the web sessions'
+  idle time, the live socket, the uptime). Checked 2026-12-07 (hassctrl's 49.7-day fix).
 * Comments explain why, not what, often with a measurement and its date. Behavior is specified
   in `docs/`; headers point there.

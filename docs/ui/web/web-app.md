@@ -394,6 +394,13 @@ few seconds any more.
   second for Wi-Fi, Hotspot and Time, every 2 s for MQTT and the LED pages' paths, every 3 s
   for Status. The page drops a frame whose path it does not follow (one still on its way after a
   page change).
+* Every route is a page of its own with a handle (`newPage()` in `web/app.js`); its view draws
+  with `page.render` and follows with `page.live`, both nothing once the next route started, and
+  asks `page.current()` after a wait. A page left while it still waited (the session, `leds.js`,
+  `/api/update`, its data) drew over the next one and its paths crowded out the next page's (the
+  device takes the first 3) until 2026-12-07: Control over Wi-Fi right after opening the web UI on
+  the WLED controller (an ESP32 without PSRAM). `tools/test_web_ui.py` holds such waits in headless
+  Edge and checks that the left page draws and follows nothing (25 checks).
 * The login is checked before the handshake (401 without it) and on every check afterwards: a
   logout closes the socket of its browser, "Log out everywhere", a new password or an expired
   session close every socket of that login.

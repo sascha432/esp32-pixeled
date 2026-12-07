@@ -7,6 +7,34 @@ and what is gone under Removed. Updated in the same commit as the change ([CLAUD
 
 ## Unreleased (0.1.0)
 
+### 2026-12-07
+
+Added
+
+* `tools/test_web_ui.py`: tests the web app in headless Edge against a device: every page of the
+  menu draws its own title without a script error, and a page left while it waits (its GET, the
+  session, `/api/update`) draws nothing and follows nothing on the live socket. Standard library
+  only; changes nothing on the device.
+* docs/architecture.md section 11: the rule for 32-bit millisecond stamps (compared only as
+  differences, capped where they can grow 49.7 days old, 64-bit `esp_timer` for longer). The code
+  was checked against it and follows it.
+
+Fixed
+
+* Web UI: a page left while it still loaded no longer draws over the next one. Every route waited
+  for the session, the LED pages for `leds.js` and `/api/update`, System for its data, and drew
+  afterwards without looking whether the user had moved on: the page before showed (Control over
+  Wi-Fi right after opening the web UI, seen on the WLED controller) and its paths took the live
+  socket. Each route has a handle now (`page.render`, `page.live`, `page.current()`).
+* Sound: the 32 bands no longer share FFT bins. The low bands are narrower than a bin (43 Hz):
+  bands 2 and 3 were the same bin, the lowest 9 lay on bins 1 to 5 and every band shared its edge
+  bin with the next, so the low bars of Spectrum, Fire and the other sound animations moved
+  together. Now bands 0 to 15 have a bin each (43 to 689 Hz) and bands 16 to 31 keep their
+  log-spaced ranges up to 10 kHz. The beat listens to the same bins as before (43 and 86 Hz).
+* `tools/build.py` from a PowerShell started in Git Bash: it inherits MSYSTEM, with which idf.py
+  of ESP-IDF 6.1 only warns "MSys/Mingw is no longer supported" and exits 0 without building, so
+  the old binary was flashed. build.py drops it.
+
 ### 2026-12-03
 
 Added

@@ -1,6 +1,7 @@
 // The LED pages of the web UI (docs/ui/web/web-app.md section 4): Control, Sound, LED settings,
 // Buttons and Layout. Loaded by app.js on the first visit of one of them; uses its helpers
-// (api, render, card, facts, esc, busy, toast, live).
+// (api, card, facts, esc, busy, toast). Each page gets its route's handle (app.js newPage): it
+// draws with page.render, follows with page.live and asks page.current() after a wait.
 "use strict";
 
 window.pxLeds = (() => {
@@ -13,9 +14,10 @@ window.pxLeds = (() => {
 
   // Control: the preview, the light with its state, the presets and the overlay; what is changed
   // every day. The settings that are set once are on the pages LED settings, Sound and Buttons.
-  async function leds() {
-    const page = render(`<h1>Control</h1><div id="leds-live"></div><div id="leds-control">Loading ...</div><div id="leds-presets"></div><div id="leds-overlay"></div>`);
+  async function leds(page) {
+    page.render(`<h1>Control</h1><div id="leds-live"></div><div id="leds-control">Loading ...</div><div id="leds-presets"></div><div id="leds-overlay"></div>`);
     let s = await api("/api/leds");
+    if (!page.current()) return;
 
     // the state, with a motion sensor also its auto off: seen where the light is switched
     const statusFacts = () => facts([
@@ -178,6 +180,7 @@ window.pxLeds = (() => {
       s = keep(s, answer);
       follow();
     });
+    if (!page.current()) return;
     $("#leds-reactive").onchange = (e) => send({ reactive: e.target.checked ? "1" : "0" });
 // #if CONFIG_PX_SCRIPTS
     // a script's sliders (its params) under the speed; drawn again for another animation
@@ -243,9 +246,10 @@ window.pxLeds = (() => {
 
   // Sound: the analysis as it runs, the UDP inputs and the microphone. The bars come with the
   // preview's socket in its sound-only form (20 a second), the rest on the live socket.
-  async function sound() {
-    const page = render(`<h1>Sound</h1><div id="leds-audio">Loading ...</div>`);
+  async function sound(page) {
+    page.render(`<h1>Sound</h1><div id="leds-audio">Loading ...</div>`);
     const mic = await soundInput();
+    if (!page.current()) return;
     if (!mic) {
       $("#leds-audio").innerHTML = card("Sound input", '<p class="text-body-secondary mb-0">This firmware has no sound input.</p>');
       return;
@@ -258,9 +262,10 @@ window.pxLeds = (() => {
 
   // LED settings: power and timing, and with a sensor the motion's auto off; set once (the form
   // with Save, the motion's fields on change). The motion's state is on Control.
-  async function ledSettings() {
-    render(`<h1>LED settings</h1><div id="leds-config">Loading ...</div><div id="leds-lists"></div><div id="leds-motion"></div>`);
+  async function ledSettings(page) {
+    page.render(`<h1>LED settings</h1><div id="leds-config">Loading ...</div><div id="leds-lists"></div><div id="leds-motion"></div>`);
     let s = await api("/api/leds");
+    if (!page.current()) return;
     const send = (form) => api("/api/leds", form).then((answer) => {
       s = keep(s, answer);
       toast("saved", "success");
@@ -348,9 +353,9 @@ window.pxLeds = (() => {
   // ---------------------------------------------------------------------------- the Buttons page
 
   // Buttons: what each button and the encoder's push do; a board without any says so.
-  async function buttons() {
-    render(`<h1>Buttons</h1><div id="leds-buttons">Loading ...</div>`);
-    if (!(await buttonCard())) {
+  async function buttons(page) {
+    page.render(`<h1>Buttons</h1><div id="leds-buttons">Loading ...</div>`);
+    if (!(await buttonCard()) && page.current()) {
       $("#leds-buttons").innerHTML = card("Buttons", '<p class="text-body-secondary mb-0">This board has no buttons and no encoder.</p>');
     }
   }
@@ -767,13 +772,14 @@ window.pxLeds = (() => {
     });
   }
 
-  async function layout() {
-    render(`<h1>Layout</h1><div class="row g-3"><div class="col-xl-6" id="layout-form">Loading ...</div>
+  async function layout(page) {
+    page.render(`<h1>Layout</h1><div class="row g-3"><div class="col-xl-6" id="layout-form">Loading ...</div>
       <div class="col-xl-6"><div id="layout-lanes" class="mb-3"></div><div class="card"><div class="card-body"><h2 class="h6 card-title">Preview</h2>
         <div><canvas id="layout-canvas" class="border rounded"></canvas></div>
         <p class="small text-body-secondary mt-2 mb-0">Each panel in the color of its lane, the line follows the data from the
           dot (the first LED).</p></div></div></div></div>`);
     const stored = await api("/api/leds/layout");
+    if (!page.current()) return;
     const l = { width: stored.width || 16, height: stored.height || 16, panels: stored.panels };
     const lanes = Math.max(1, stored.available_lanes);
 

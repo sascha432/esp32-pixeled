@@ -2,10 +2,11 @@
 
 // The analysis of the audio input (docs/leds.md section 6.1): blocks of samples in, loudness, 32
 // bands and the beat out. A Hann window and a 512-point FFT; the bands log-spaced from 50 Hz to
-// 10 kHz, each the loudest bin of its range in dB, plus the gain of the settings. An automatic
-// gain follows the loudest band (fast up, about 3 dB/s down) and shows the range below it as
-// 0..255, so quiet and loud music both fill the bars; without it the range below full scale is
-// shown. Below the silence level it is silence. Pure C++, host tested.
+// 10 kHz with bins of their own (the low ones a bin each), each the loudest bin of its range in dB,
+// plus the gain of the settings. An automatic gain follows the loudest band (fast up, about 3 dB/s
+// down) and shows the range below it as 0..255, so quiet and loud music both fill the bars; without
+// it the range below full scale is shown. Below the silence level it is silence. Pure C++, host
+// tested.
 
 #include <cstddef>
 #include <cstdint>
@@ -40,6 +41,15 @@ public:
     float reference_db() const
     {
         return _reference_db;
+    }
+    // the FFT bins of band `b`, the first and the last
+    uint16_t first_bin(size_t b) const
+    {
+        return _low[b];
+    }
+    uint16_t last_bin(size_t b) const
+    {
+        return _high[b];
     }
 
 private:

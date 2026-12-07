@@ -82,13 +82,36 @@ TEST(audio_a_sine_fills_its_band_and_is_low_elsewhere)
         REQUIRE(audio.active);
         const size_t band = loudest_band(audio);
         CHECK(audio.bands[band] == 255);
-        // the band's frequency range: log-spaced from 50 Hz to 10 kHz
-        const float low = 50.0f * std::pow(200.0f, static_cast<float>(band) / kBands);
-        const float high = 50.0f * std::pow(200.0f, static_cast<float>(band + 1) / kBands);
-        CHECK(hz > low * 0.8f && hz < high * 1.25f);
+        // the sine is in the band's bins (the loudest bin is the nearest one)
+        const float bin_hz = static_cast<float>(kSampleRate) / kFftSize;
+        CHECK(hz > (analyzer->first_bin(band) - 0.5f) * bin_hz && hz < (analyzer->last_bin(band) + 0.5f) * bin_hz);
         // far away bands stay low (the window leaks a few bins)
         CHECK(audio.bands[band > 10 ? band - 10 : band + 10] < 64);
         CHECK(audio.loudness > 128);
+    }
+}
+
+// The low bands are narrower than a bin (43 Hz): each has one of its own, no two bands show the
+// same bin and the bars of neighbouring low bands do not move together.
+TEST(audio_every_band_has_bins_of_its_own)
+{
+    auto analyzer = std::make_unique<Analyzer>();
+    const float bin_hz = static_cast<float>(kSampleRate) / kFftSize;
+    for (size_t b = 0; b < kBands; b++) {
+        // in a row from bin 1 (not the DC bin), none shared
+        CHECK(analyzer->first_bin(b) == (b == 0 ? 1 : analyzer->last_bin(b - 1) + 1));
+        CHECK(analyzer->last_bin(b) >= analyzer->first_bin(b));
+    }
+    // bands 0 to 15 a bin each, then the log-spaced ranges up to 10 kHz
+    CHECK(analyzer->last_bin(15) == 16 && analyzer->first_bin(16) == 17 && analyzer->last_bin(16) > 17);
+    CHECK(std::fabs(analyzer->last_bin(kBands - 1) * bin_hz - 10000.0f) < bin_hz);
+    // a sine in the middle of bin k lights band k - 1
+    for (size_t k = 1; k <= 16; k++) {
+        auto fresh = std::make_unique<Analyzer>();
+        Audio audio{};
+        const auto samples = sine(static_cast<float>(k) * bin_hz, 0.1f);
+        fresh->process(samples.data(), audio);
+        CHECK(loudest_band(audio) == k - 1);
     }
 }
 
